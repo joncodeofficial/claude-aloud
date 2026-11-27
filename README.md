@@ -5,13 +5,24 @@ Claude finishes a response, claude-aloud reads it aloud.
 
 ## Install
 
-```sh
-uv tool install git+https://github.com/joncodeofficial/claude-aloud
-claude-aloud setup
-```
+1. Install the CLI with [uv](https://docs.astral.sh/uv/):
 
-Restart Claude Code. Works on macOS and Linux. On Linux, first run `sudo apt install libportaudio2`,
-and add `--index https://download.pytorch.org/whl/cpu` to skip the large CUDA build of PyTorch.
+   ```sh
+   uv tool install git+https://github.com/joncodeofficial/claude-aloud
+   ```
+
+2. Add the Claude Code plugin. At the Claude Code prompt:
+
+   ```
+   /plugin install aloud --marketplace joncodeofficial/claude-aloud
+   ```
+
+That's it: each answer is read aloud as it finishes. Works on macOS and Linux. On Linux, first
+run `sudo apt install libportaudio2`, and add `--index https://download.pytorch.org/whl/cpu`
+to the uv line to skip the large CUDA build of PyTorch.
+
+Without the plugin, `claude-aloud setup` adds the same reading and `/aloud` as Claude Code hooks
+instead (no highlight). Use one or the other: with both, each answer is read twice.
 
 ## Use
 
@@ -30,17 +41,11 @@ The same commands work in a terminal (`claude-aloud status`), and
 
 ## Highlight in Claude Code
 
-An optional Claude Code plugin highlights the word being read inside Claude's reply
-(bold, in the code color; tables are left as they are), pauses the reading while you type
-or dictate, and suggests `/aloud` options as you type. With claude-aloud installed as above,
-at the Claude Code prompt:
-
-```
-/plugin install aloud --marketplace joncodeofficial/claude-aloud
-```
-
-Turn it on or off with `/aloud highlight on` / `/aloud highlight off`, or light the whole
-sentence with `/aloud highlight line`. It needs Claude Code's fullscreen layout (the default;
+The plugin highlights the word being read inside Claude's reply (bold, in the code color;
+tables are left as they are), shows what it is doing in the status line (fetching audio,
+reading, paused), pauses the reading while you type or dictate, and suggests `/aloud`
+options as you type. `/aloud highlight off` turns the highlight off, `/aloud highlight line`
+lights the whole sentence. The highlight needs Claude Code's fullscreen layout (the default;
 not inside tmux).
 
 ## Voices
@@ -58,9 +63,8 @@ Edge read-aloud service. To keep everything on your machine: `claude-aloud provi
 
 ## Uninstall
 
-```sh
-claude-aloud uninstall && uv tool uninstall claude-aloud
-```
+In Claude Code, `/plugin uninstall aloud`; then `uv tool uninstall claude-aloud`. If you used
+`claude-aloud setup` instead of the plugin, run `claude-aloud uninstall` first.
 
 ## Credits
 

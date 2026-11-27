@@ -5,10 +5,12 @@ export type Reading = {
   words: string[]
   /** Index into `words` of the word sounding now; -1 before the first. */
   index: number
-  /** "playing", "paused", "done" or "idle". */
+  /** "loading" (waiting for audio), "playing", "paused", "done" or "idle". */
   state: string
   /** The highlight setting: "word", "line" or "off". */
   mode: string
+  /** The engine reading it: "edge", "pocket" or "system". */
+  provider: string | null
 }
 
 declare module 'claude-code' {

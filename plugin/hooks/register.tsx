@@ -188,6 +188,22 @@ function targetBlock(now: Reading): string | null {
   return best
 }
 
+/** The status-line entry for what claude-aloud is doing, or undefined for none. */
+export function statusFor(now: Reading | null): string | undefined {
+  if (!now) return undefined
+  if (now.state === 'loading') {
+    return now.provider === 'edge' ? 'aloud: fetching audio from Edge…' : `aloud: preparing ${now.provider ?? 'audio'}…`
+  }
+  if (now.state === 'playing') return 'aloud: reading'
+  if (now.state === 'paused') return 'aloud: paused · /aloud play continues'
+  return undefined
+}
+
+/** Run claude-aloud with the session's variables (its transcript, for /aloud play). */
+async function aloud($: EngineInterface, args: string[], stdin?: string) {
+  return $.process.run([bin, ...args], { env: await $.process.hookEnv(), stdin, timeoutMs: 60000 })
+}
+
 /** Typing or dictating into the prompt pauses the reading, once per reading. */
 async function pauseWhileWriting($: EngineInterface): Promise<void> {
   const now = await read($, reading)
@@ -203,6 +219,16 @@ export const register: Register = on => {
     const started = await next(e)
     const home = await $.env.get('HOME')
     if (home) bin = `${home}/.local/bin/claude-aloud`
+    try {
+      $.command.register({
+        name: 'aloud',
+        description: 'Read-aloud: play, pause, finish, on, off, status, provider, voice, speed, highlight',
+        argumentHint: '[play|pause|finish|on|off|status|provider|voice|speed|highlight|pronounce]',
+        immediate: true, // /aloud pause works while Claude is still answering
+      })
+    } catch (error) {
+      $.ui.log(`aloud: /aloud is taken (run claude-aloud uninstall to drop the old one): ${error}`)
+    }
     void (async () => {
       let buffer = ''
       for await (const piece of $.process.spawn({ argv: [bin, 'watch'] })) {
@@ -225,11 +251,36 @@ export const register: Register = on => {
             index: message.index ?? -1,
             state: message.state ?? 'idle',
             mode: message.mode ?? prev?.mode ?? 'word',
+            provider: message.provider ?? null,
           }))
+          $.ui.status(statusFor(await read($, reading)))
         }
       }
     })()
     return started
+  })
+
+  // /aloud answers here, without a model turn: no reply to skip, nothing sent to Claude.
+  on('command.run', { command: 'aloud' }, async ($, e) => {
+    const { stdout, stderr } = await aloud($, ['slash', ...e.args.split(/\s+/).filter(Boolean)])
+    return { text: (stdout || stderr).trim() || 'done', isTextDisplayOnly: true }
+  })
+
+  // Each finished answer is read aloud (claude-aloud skips it when auto-read is off).
+  on('turn.complete', async ($, e, next) => {
+    const answer = await next(e)
+    if (!e.agentId && answer.text) {
+      void aloud($, [], JSON.stringify({ last_assistant_message: answer.text })).catch(() => undefined)
+    }
+    return answer
+  })
+
+  // A new prompt pauses the reading and warms a cold daemon while Claude works.
+  on('prompt.submit', async ($, e, next) => {
+    if (!e.text.trimStart().startsWith('/aloud')) {
+      void aloud($, ['on-prompt'], JSON.stringify({ prompt: e.text })).catch(() => undefined)
+    }
+    return next(e)
   })
 
   on('prompt.edit', async ($, e, next) => {

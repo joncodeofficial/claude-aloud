@@ -230,6 +230,7 @@ class CacheAndProgressTests(unittest.TestCase):
         p = speak.progress(with_words=True)
         self.assertEqual(p["words"], ["Hola", "mundo", "bonito."])
         self.assertEqual(p["state"], "done")
+        self.assertEqual(p["provider"], "fake")
         self.assertEqual(p["id"], 1)
         self.assertNotIn("words", speak.progress())
         self.assertEqual(speak.progress()["count"], 3)

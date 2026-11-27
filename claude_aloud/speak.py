@@ -17,7 +17,7 @@ _synthesis_lock = threading.Lock()
 
 # What is being read, for `claude-aloud watch` (the highlight mod): an id per
 # reading, its display words and the index of the word sounding now.
-_progress = {"id": 0, "words": [], "index": -1, "state": "idle"}
+_progress = {"id": 0, "words": [], "index": -1, "state": "idle", "provider": None}
 
 # The last fully synthesized reading, so replaying it doesn't synthesize again.
 _cache: tuple | None = None  # (key, pieces)
@@ -105,7 +105,9 @@ def speak(text: str, provider: str | None = None, voice: str | None = None,
     player = audio.Player()
     _player = player
     words: list[str] = []
-    _progress.update(id=_progress["id"] + 1, words=words, index=-1, state="playing")
+    # "loading" until the first audio arrives: an online engine takes seconds.
+    _progress.update(id=_progress["id"] + 1, words=words, index=-1, state="loading",
+                     provider=provider)
     timings: list[tuple[float, float]] = []
     state = {"error": None, "ttfa": None, "gen_time": None}
 
@@ -118,6 +120,7 @@ def speak(text: str, provider: str | None = None, voice: str | None = None,
         for i, name in enumerate(chain):
             if i:
                 provider, voice = name, config.current_voice(cfg, name)
+                _progress["provider"] = provider
             key = _cache_key(provider, voice, text, cfg)
             if _cache is not None and _cache[0] == key:
                 yield from _cache[1]

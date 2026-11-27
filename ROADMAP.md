@@ -76,7 +76,7 @@ Scope: macOS and Linux. Windows is out of scope for now.
 - [x] Edge and Pocket TTS in the base install; no extras
 - [ ] Make Pocket TTS optional again (`claude-aloud[pocket]`): the base download drops PyTorch and the model, defaults to the OS voice, and `setup` or `doctor` suggests installing Pocket
 - [ ] One-line install: `uv tool install claude-aloud`, then `claude-aloud setup`
-- [ ] Package as a Claude Code plugin (`plugin.json` + hooks) for `/plugin install`
+- [x] Package as a Claude Code plugin for `/plugin install`
 - [ ] Publish to PyPI
 - [x] CI on GitHub Actions (tests + ruff, Python 3.11–3.14)
 
@@ -87,7 +87,8 @@ Scope: macOS and Linux. Windows is out of scope for now.
 - [x] `/aloud` autocomplete (subcommands and their values) and the options shown in the hint line under the prompt
 - [x] `/aloud` replies are only the result, in English; `argument-hint` lists the subcommands
 - [x] Mod in this repo as plugin `aloud` (`plugin/`), installable with `/plugin install aloud --marketplace joncodeofficial/claude-aloud` (plugin names can't start with `claude-`)
-- [ ] Move the hooks and `/aloud` into the plugin too, so `setup` isn't needed
+- [x] The plugin reads each answer (`turn.complete`), pauses on a new prompt (`prompt.submit`) and answers `/aloud` itself (`command.register`, no model turn, works mid-turn), so `setup` is only for people without the plugin
+- [x] Status line: fetching audio from Edge / reading / paused
 - [ ] Find `claude-aloud` without the `~/.local/bin` link (plugin option or PATH)
 - [ ] Check it on the main-screen layout (tmux, `CLAUDE_CODE_NO_FLICKER=0`), where drawn rows may not redraw
 - [x] `/aloud highlight on|off|word|line`; `line` lights the whole sentence
@@ -115,5 +116,4 @@ Nice-to-haves, not tied to a phase.
 ### UX
 
 - [ ] Guided `setup`: pick language, voice and mode (auto or on demand) with an audio test
-- [ ] `/aloud` messages in Spanish
-- [ ] Clearer "speaking" indicator and how to stop it
+- [x] Clearer "speaking" indicator (the plugin's status line)

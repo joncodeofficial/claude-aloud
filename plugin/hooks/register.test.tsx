@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { complete, coverage, highlight, hintFor } from './register'
+import { complete, coverage, highlight, hintFor, statusFor } from './register'
 
 const REPLY = 'Leí las **321 páginas** y comparé el libro.\n\n| Motor | Voz |\n|---|---|\n| edge | Jorge |\n\nFin de la respuesta.'
 // What claude-aloud reads: the same reply with its Markdown stripped (tables read as rows).
@@ -63,4 +63,15 @@ test('a reply with a code block is still recognized as the one being read', asyn
   const reading = 'Hice los dos commits: Antes de los commits actualicé el README y el roadmap.'.split(' ')
   expect(coverage(reply, reading)).toBeGreaterThan(0.9)
   expect(highlight(reply, reading, 8)).toContain('**`actualicé`**')
+})
+
+test('the status line says when Edge is still fetching, and what the reading is doing', async () => {
+  const at = (state: string, provider: string | null = 'edge') =>
+    statusFor({ id: 1, words: [], index: -1, state, mode: 'word', provider })
+  expect(at('loading')).toBe('aloud: fetching audio from Edge…')
+  expect(at('loading', 'pocket')).toBe('aloud: preparing pocket…')
+  expect(at('playing')).toBe('aloud: reading')
+  expect(at('paused')).toContain('paused')
+  expect(at('done')).toBeUndefined()
+  expect(statusFor(null)).toBeUndefined()
 })
