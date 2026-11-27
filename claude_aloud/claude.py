@@ -201,22 +201,35 @@ def last_assistant_text(data: dict) -> str:
     return ""
 
 
+def _is_tool_activity(entry: dict) -> bool:
+    content = (entry.get("message") or {}).get("content")
+    return isinstance(content, list) and any(
+        isinstance(b, dict) and b.get("type") in ("tool_use", "tool_result") for b in content)
+
+
 def last_real_response(path: str) -> str:
     """The latest assistant text that answered a real prompt, for /aloud play.
 
-    Replies to /aloud only relay a command's result ("finished"),
-    so they are skipped and the response before them is returned.
+    A reply that came straight after one of our commands only relays its
+    result ("finished"), so it is skipped. A command typed while Claude was
+    still working lands mid-turn, before the turn's final text with tool
+    calls in between; that final text is a real answer and is kept.
     """
-    reply = ""
+    reply, relay_only = "", False
     for entry in _transcript_lines(path):
         if entry.get("type") == "assistant" and not reply:
             reply = _assistant_text(entry)
+            relay_only = bool(reply)  # until tool activity shows it's a real turn
+            continue
+        if _is_tool_activity(entry):
+            relay_only = False
             continue
         prompt = _prompt_text(entry)
         if prompt is None:
             continue
         if _is_our_command(prompt):
-            reply = ""  # that turn only answered our command
+            if relay_only:
+                reply, relay_only = "", False  # that text only answered the command
         elif reply:
             return reply
     return reply

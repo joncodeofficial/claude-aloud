@@ -108,3 +108,18 @@ def test_resume_only_continues_the_message_it_was_given(monkeypatch):
     monkeypatch.setattr(speak, "_progress", {"id": 1, "words": ["Old", "reply."], "index": 0, "state": "paused"})
     assert speak.resume("A new reply.") is False
     assert speak.resume("Old reply.") is True
+
+
+def test_a_command_typed_mid_turn_does_not_hide_that_turns_final_answer(tmp_path):
+    transcript = tmp_path / "s.jsonl"
+    entries = [
+        _user("why is the highlight gone?"),
+        _assistant("Checking the config."),  # the turn's first text
+        {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash"}]}},
+        _user("<command-name>/aloud</command-name><command-args>play</command-args>"),  # typed meanwhile
+        {"type": "user", "message": {"content": [{"type": "tool_result", "content": "ok"}]}},
+        _assistant("Found it: the real answer, after the tools."),
+        _user("<command-name>/aloud</command-name><command-args>play</command-args>"),
+    ]
+    transcript.write_text("".join(json.dumps(e) + "\n" for e in entries))
+    assert claude.last_real_response(str(transcript)) == "Found it: the real answer, after the tools."
