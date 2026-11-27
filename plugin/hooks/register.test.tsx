@@ -75,3 +75,16 @@ test('the status line says when Edge is still fetching, and what the reading is 
   expect(at('done')).toBeUndefined()
   expect(statusFor(null)).toBeUndefined()
 })
+
+test('a word inside bold or italic is marked as code alone, so no asterisks show', async () => {
+  const reply = '**Edge es el motor** por defecto y *suena muy natural* siempre.'
+  const words = 'Edge es el motor por defecto y suena muy natural siempre.'.split(' ')
+  expect(highlight(reply, words, 1)).toBe('**Edge `es` el motor** por defecto y *suena muy natural* siempre.')
+  expect(highlight(reply, words, 3)).toBe('**Edge es el `motor`** por defecto y *suena muy natural* siempre.')
+  expect(highlight(reply, words, 8)).toBe('**Edge es el motor** por defecto y *suena `muy` natural* siempre.')
+  expect(highlight(reply, words, 10)).toBe('**Edge es el motor** por defecto y *suena muy natural* **`siempre`**.')
+})
+
+test('a list bullet is not taken for an open italic', async () => {
+  expect(highlight('* uno dos tres', ['uno', 'dos', 'tres'], 1)).toBe('* uno **`dos`** tres')
+})

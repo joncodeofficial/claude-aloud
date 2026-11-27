@@ -70,12 +70,29 @@ function sentenceAround(parts: string[], at: number): [number, number] {
  * "Edge," becomes "**`Edge`**,". Claude Code still draws the whole block, at
  * the same width, so lists and line breaks stay exactly where they were.
  */
-function mark(part: string): string {
+function mark(part: string, isEmphasized: boolean): string {
   if (part.includes('`') || !norm(part)) return part // already code, or no letters
   const m = /^([*_~[(>#-]*)(.*?)([*_~\])|.,;:!?"'»…]*)$/.exec(part)
   if (!m || !m[2]) return part
-  const isBold = /\*\*|__/.test(m[1] ?? '')
-  return isBold ? `${m[1]}\`${m[2]}\`${m[3]}` : `${m[1]}**\`${m[2]}\`**${m[3]}`
+  // Inside bold or italic, more ** would close the outer span early and leave
+  // stray asterisks on screen: there the word is marked as code alone.
+  const plainCode = isEmphasized || /[*_]/.test(`${m[1]}${m[3]}`)
+  return plainCode ? `${m[1]}\`${m[2]}\`${m[3]}` : `${m[1]}**\`${m[2]}\`**${m[3]}`
+}
+
+/**
+ * Whether part `i` sits inside an open bold or italic span: an odd number of
+ * emphasis asterisks before it on its paragraph (list bullets and \* aside).
+ */
+function inEmphasis(parts: string[], i: number): boolean {
+  let start = i
+  while (start > 0 && !/\n[ \t]*\n/.test(parts[start - 1] ?? '')) start -= 1
+  const before = parts.slice(start, i).join('')
+    .replace(/^[ \t]*[*+-][ \t]/gm, '') // list bullets
+    .replace(/\\\*/g, '') // escaped asterisks
+  const odd = (re: RegExp, text: string) => (text.match(re) ?? []).length % 2 === 1
+  // ** opens and closes bold; a lone * italic; __ bold the other way.
+  return odd(/\*\*/g, before) || odd(/\*/g, before.replace(/\*\*/g, '')) || odd(/__/g, before)
 }
 
 /** Whether part `i` sits on a table row: marking it would resize the columns. */
@@ -96,7 +113,7 @@ export function highlight(markdown: string, words: string[], index: number,
   if (at < 0) return null
   const [from, to] = mode === 'line' ? sentenceAround(parts, at) : [at, at]
   for (let i = from; i <= to; i += 2) {
-    if (!inTable(parts, i)) parts[i] = mark(parts[i] ?? '')
+    if (!inTable(parts, i)) parts[i] = mark(parts[i] ?? '', inEmphasis(parts, i))
   }
   const marked = parts.join('')
   return marked === markdown ? null : marked
