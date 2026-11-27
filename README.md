@@ -1,7 +1,18 @@
 # claude-aloud
 
-Text-to-speech for [Claude Code](https://github.com/anthropics/claude-code), Spanish by default.
-Claude finishes a response, claude-aloud reads it aloud.
+**Hear Claude Code's answers.** When Claude finishes a response, claude-aloud reads it aloud
+and highlights the word being read, right inside the reply.
+
+<p align="center">
+  <a href="docs/demo.mp4"><img src="docs/demo.gif" width="800"
+    alt="Claude Code answering a question while claude-aloud reads it aloud, the current word highlighted"></a>
+</p>
+<p align="center"><a href="docs/demo.mp4"><b>▶ Watch the full demo with sound (1 min)</b></a></p>
+
+- Free neural voices (Microsoft Edge), with a local fallback: no API keys
+- Seven languages: Spanish (default), English, French, German, Italian, Portuguese, Dutch
+- `/aloud pause`, `/aloud play` and friends, with autocomplete; pauses when you type or dictate
+- macOS and Linux
 
 ## Install
 
