@@ -54,3 +54,15 @@ def test_prompt_op_pauses_current_speech(monkeypatch):
 
 def test_prompt_op_with_nothing_playing_is_a_no_op(monkeypatch):
     assert send_prompt(monkeypatch, None) == {"ok": True, "paused": False}
+
+
+def test_speak_with_wait_replies_only_after_the_reading(monkeypatch):
+    """A highlighting CLI waits, so the shell prompt can't draw over the line."""
+    events = []
+    monkeypatch.setattr(daemon, "log", lambda msg: None)
+    monkeypatch.setattr(speak, "speak", lambda text, **kw: events.append(("spoke", kw["render"])))
+    conn = mock.Mock()
+    conn.sendall.side_effect = lambda data: events.append(json.loads(data))
+    conn.recv.side_effect = [b'{"op": "speak", "text": "Hola", "render": true, "wait": true}\n', b""]
+    daemon.handle(conn)
+    assert events == [("spoke", True), {"done": True}]

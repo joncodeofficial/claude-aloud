@@ -33,9 +33,10 @@ def open_tty(tty_path: str = "/dev/tty"):
 
 def term_width(out) -> int:
     try:
-        return os.get_terminal_size(out.fileno()).columns
+        cols = os.get_terminal_size(out.fileno()).columns
     except (OSError, ValueError):
-        return shutil.get_terminal_size((100, 24)).columns
+        cols = shutil.get_terminal_size((100, 24)).columns
+    return cols or 100  # some terminals report 0 columns
 
 
 def clear_line(out) -> None:

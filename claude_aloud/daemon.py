@@ -95,12 +95,21 @@ def ensure(wait_seconds: int = SPAWN_WAIT) -> bool:
 
 def speak_text(text: str, provider: str | None = None, voice: str | None = None,
                tty_path: str = "/dev/tty", render: bool = False) -> bool:
-    """Hand text to the daemon. False means the caller should speak in-process."""
+    """Hand text to the daemon. False means the caller should speak in-process.
+
+    When it highlights on the caller's terminal, wait until the reading ends:
+    otherwise the shell prompt comes back and draws over the highlight line.
+    """
     if not ensure():
         return False
-    resp = send({"op": "speak", "text": text, "provider": provider, "voice": voice,
-                 "tty_path": tty_path, "render": render}, timeout=5.0)
-    return bool(resp and resp.get("queued"))
+    request = {"op": "speak", "text": text, "provider": provider, "voice": voice,
+               "tty_path": tty_path, "render": render, "wait": render}
+    try:
+        resp = send(request, timeout=None if render else 5.0)
+    except KeyboardInterrupt:
+        send({"op": "stop"}, timeout=1.0)
+        return True
+    return bool(resp and (resp.get("queued") or resp.get("done")))
 
 
 # ── server ──
@@ -151,9 +160,12 @@ def _speak(req: dict, conn: socket.socket) -> None:
     voice = req.get("voice") or config.current_voice(cfg, provider)
     kwargs = {"provider": provider, "voice": voice,
               "tty_path": req.get("tty_path") or "/dev/tty", "render": bool(req.get("render"))}
-    # Ack now, then play under a lock so a new request preempts the old one.
-    _reply(conn, {"queued": True})
-    conn.close()
+    # Ack now (or, for a caller that waits, when done), then play under a lock
+    # so a new request preempts the old one.
+    wait = bool(req.get("wait"))
+    if not wait:
+        _reply(conn, {"queued": True})
+        conn.close()
     speak.stop()
     with _playback_lock:
         log(f"speak: {len(text)} chars · {provider}/{voice}")
@@ -170,6 +182,11 @@ def _speak(req: dict, conn: socket.socket) -> None:
                 speak.speak(text, **kwargs)
             except Exception as e2:
                 log(f"retry failed: {e2}")
+    if wait:
+        try:
+            _reply(conn, {"done": True})
+        except OSError:
+            pass  # the caller gave up (Ctrl+C)
 
 
 def handle(conn: socket.socket) -> None:
