@@ -4,6 +4,8 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { Reading } from '../types'
 
 const reading = atom({ plugin: 'aloud', key: 'reading' } as const, null as Reading | null)
+// The prompt box's text, so the hint line under it can show what /aloud takes next.
+const draft = atom({ plugin: 'aloud', key: 'draft' } as const, '')
 
 /** Lower-case letters and digits only, so "**Hola,**" and "Hola," compare equal. */
 const norm = (word: string) =>
@@ -53,22 +55,9 @@ export function locate(parts: string[], words: string[], index: number): number 
   return bestScore >= Math.min(2, before.length + after.length + 1) ? best : -1
 }
 
-/** Markdown markers off one word, for the paragraph drawn as plain text. */
-const plain = (part: string) => part.replace(/\*\*|__|`/g, '').replace(/^#+$/, '').replace(/^[-*+]$/, '•')
-
-export type Split = {
-  before: string
-  paragraph: string[]
-  /** Where the current word sits in `paragraph`. */
-  at: number
-  /** The sentence holding it, as a range of `paragraph`, for line mode. */
-  sentence: [number, number]
-  after: string
-}
-
-/** The sentence around part `at`: from after the last . ! ? before it to the next. */
+/** The sentence around part `at`: from after the last . ! ? : before it to the next. */
 function sentenceAround(parts: string[], at: number): [number, number] {
-  const ends = (i: number) => i % 2 === 0 && /[.!?:]["')\]]*$/.test(parts[i] ?? '')
+  const ends = (i: number) => i % 2 === 0 && /[.!?:]["')\]*_]*$/.test(parts[i] ?? '')
   let start = at
   while (start >= 2 && !ends(start - 2)) start -= 2
   let end = at
@@ -77,27 +66,40 @@ function sentenceAround(parts: string[], at: number): [number, number] {
 }
 
 /**
- * Split a block around the paragraph holding the word being read: the text
- * before and after it (drawn dim, as Markdown) and that paragraph's parts,
- * with `at` the current word's position among them.
+ * Mark one word bold and as inline code, keeping the Markdown around it:
+ * "Edge," becomes "**`Edge`**,". Claude Code still draws the whole block, at
+ * the same width, so lists and line breaks stay exactly where they were.
  */
-export function split(markdown: string, words: string[], index: number): Split | null {
+function mark(part: string): string {
+  if (part.includes('`') || !norm(part)) return part // already code, or no letters
+  const m = /^([*_~[(>#-]*)(.*?)([*_~\])|.,;:!?"'»…]*)$/.exec(part)
+  if (!m || !m[2]) return part
+  const isBold = /\*\*|__/.test(m[1] ?? '')
+  return isBold ? `${m[1]}\`${m[2]}\`${m[3]}` : `${m[1]}**\`${m[2]}\`**${m[3]}`
+}
+
+/** Whether part `i` sits on a table row: marking it would resize the columns. */
+function inTable(parts: string[], i: number): boolean {
+  let start = i
+  while (start > 0 && !/\n/.test(parts[start - 1] ?? '')) start -= 1
+  return (parts[start] ?? '').startsWith('|')
+}
+
+/**
+ * The block's Markdown with the word being read (or, in line mode, every word
+ * of its sentence) marked, or null when this block doesn't hold it.
+ */
+export function highlight(markdown: string, words: string[], index: number,
+  mode: string = 'word'): string | null {
   const parts = markdown.split(/(\s+)/)
-  const best = locate(parts, words, index)
-  if (best < 0) return null
-  const isBreak = (i: number) => i % 2 === 1 && /\n\s*\n/.test(parts[i] ?? '')
-  let start = best
-  while (start > 0 && !isBreak(start - 1)) start -= 1
-  let end = best
-  while (end < parts.length - 1 && !isBreak(end + 1)) end += 1
-  const paragraph = parts.slice(start, end + 1)
-  return {
-    before: parts.slice(0, start).join('').trimEnd(),
-    paragraph,
-    at: best - start,
-    sentence: sentenceAround(paragraph, best - start),
-    after: parts.slice(end + 1).join('').trimStart(),
+  const at = locate(parts, words, index)
+  if (at < 0) return null
+  const [from, to] = mode === 'line' ? sentenceAround(parts, at) : [at, at]
+  for (let i = from; i <= to; i += 2) {
+    if (!inTable(parts, i)) parts[i] = mark(parts[i] ?? '')
   }
+  const marked = parts.join('')
+  return marked === markdown ? null : marked
 }
 
 /**
@@ -121,7 +123,51 @@ export function coverage(markdown: string, words: string[]): number {
   return matched / keys.length
 }
 
-let bin = 'aloud'
+/** What `/aloud` takes, and the values each subcommand takes, for the typeahead. */
+const SUBCOMMANDS: Record<string, string> = {
+  play: 'Read the latest response, or continue it',
+  pause: 'Pause the reading',
+  finish: 'End the reading',
+  on: 'Turn auto-read on',
+  off: 'Turn auto-read off',
+  status: 'Show the settings',
+  provider: 'Pick the engine: edge, pocket, system',
+  voice: 'Pick a voice, or a language',
+  speed: 'Reading speed',
+  highlight: 'Highlight: on, off, word, line',
+  pronounce: 'Teach it how to say a term',
+}
+const VALUES: Record<string, Record<string, string>> = {
+  provider: { edge: 'Microsoft neural voices, online', pocket: 'Pocket TTS, local', system: 'Your OS voice' },
+  highlight: { on: 'Highlight the word being read', off: 'No highlight', word: 'The word', line: 'The whole sentence' },
+  speed: { '0.8': 'Slower', '1.0': 'Normal', '1.2': 'Faster', '1.5': 'Much faster' },
+  voice: {
+    es: 'Spanish', en: 'English', fr: 'French', de: 'German', it: 'Italian', pt: 'Portuguese', nl: 'Dutch',
+    'es-MX-JorgeNeural': 'Edge · Mexico, male', 'es-MX-DaliaNeural': 'Edge · Mexico, female',
+    'es-ES-AlvaroNeural': 'Edge · Spain, male', 'es-ES-ElviraNeural': 'Edge · Spain, female',
+    'es-AR-TomasNeural': 'Edge · Argentina, male', 'es-CO-SalomeNeural': 'Edge · Colombia, female',
+  },
+}
+
+/** The dim options shown under the prompt while typing `/aloud …`. */
+export function hintFor(text: string): string | undefined {
+  if (!/^\/aloud\s/.test(text)) return undefined
+  const options = complete(text).map(row => row.text)
+  return options.length ? `/aloud ${text.split(/\s+/).length === 2 ? '' : '… '}→ ${options.join(' · ')}` : undefined
+}
+
+/** Typeahead rows for `/aloud <sub> <value>`, given the draft up to the cursor. */
+export function complete(draft: string): { text: string; description: string }[] {
+  const words = draft.split(/\s+/)
+  if (words[0] !== '/aloud' || words.length < 2) return []
+  const typed = words[words.length - 1] ?? ''
+  const options = words.length === 2 ? SUBCOMMANDS : words.length === 3 ? VALUES[words[1] ?? ''] : undefined
+  return Object.entries(options ?? {})
+    .filter(([name]) => name.toLowerCase().startsWith(typed.toLowerCase()) && name !== typed)
+    .map(([text, description]) => ({ text, description }))
+}
+
+let bin = 'claude-aloud'
 let pausedFor: number | null = null
 // Every reply block drawn so far, by its id, to tell which one is being read.
 const blocks = new Map<string, string>()
@@ -186,11 +232,24 @@ export const register: Register = on => {
 
   on('prompt.edit', async ($, e, next) => {
     await pauseWhileWriting($)
-    return next(e)
+    const box = await next(e)
+    await update($, draft, () => box.text)
+    return box
   })
   on('prompt.change', async ($, e, next) => {
     await pauseWhileWriting($)
+    await update($, draft, () => e.text)
     return next(e)
+  })
+
+  on('ui.render', { component: 'PromptHint' }, async ($, e, next) => {
+    const tail = hintFor(await read($, draft))
+    return tail ? next({ ...e, props: { ...e.props, tail } }) : next(e)
+  })
+
+  on('prompt.autocomplete', async ($, e, next) => {
+    const mine = complete(e.text.slice(0, e.cursor))
+    return mine.length ? { suggestions: [...(await next(e)).suggestions, ...mine] } : next(e)
   })
 
   on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
@@ -201,24 +260,8 @@ export const register: Register = on => {
       return next(e)
     }
     if (targetBlock(now) !== e.requestId) return next(e)
-    const parts = split(e.props.text, now.words, now.index)
-    if (!parts) return next(e)
-    const { Box, Markdown, Text } = $.ui.resolve(e)
-    // The paragraph being read stands out: its current word (or sentence, in
-    // line mode) in reverse video, the rest of the reply dimmed. It turns back
-    // to Markdown when the reading ends.
-    const [from, to] = now.mode === 'line' ? parts.sentence : [parts.at, parts.at]
-    const lit = parts.paragraph.slice(from, to + 1).map(plain).join('')
-    return (
-      <Box flexDirection="column">
-        {parts.before ? <Markdown text={parts.before} dimColor /> : null}
-        <Text>
-          {parts.paragraph.slice(0, from).map(plain).join('')}
-          <Text key="current" inverse bold>{lit}</Text>
-          {parts.paragraph.slice(to + 1).map(plain).join('')}
-        </Text>
-        {parts.after ? <Markdown text={parts.after} dimColor /> : null}
-      </Box>
-    )
+    // Rewrite the Markdown and let Claude Code draw it: the layout never moves.
+    const text = highlight(e.props.text, now.words, now.index, now.mode)
+    return text === null ? next(e) : next({ ...e, props: { ...e.props, text } })
   })
 }

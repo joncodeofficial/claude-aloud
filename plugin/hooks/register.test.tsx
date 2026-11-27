@@ -1,33 +1,34 @@
 import { expect, test } from 'claude-code/testing'
 
-import { coverage, split } from './register'
+import { complete, coverage, highlight, hintFor } from './register'
 
-const REPLY = 'Leí las **321 páginas** y comparé el libro.\n\n- La estrategia de `ASO` cambió de 2023 a 2026.\n\nFin.'
-// What claude-aloud reads: the same reply with its Markdown stripped.
-const WORDS = 'Leí las 321 páginas y comparé el libro. La estrategia de ASO cambió de 2023 a 2026. Fin.'.split(' ')
+const REPLY = 'Leí las **321 páginas** y comparé el libro.\n\n| Motor | Voz |\n|---|---|\n| edge | Jorge |\n\nFin de la respuesta.'
+// What claude-aloud reads: the same reply with its Markdown stripped (tables read as rows).
+const WORDS = 'Leí las 321 páginas y comparé el libro. Motor, Voz. edge, Jorge. Fin de la respuesta.'.split(' ')
 
-test('the paragraph being read is cut out, the current word marked', async () => {
-  const s = split(REPLY, WORDS, 5)
-  expect(s?.before).toBe('')
-  expect(s?.paragraph[s.at]).toBe('comparé')
-  expect(s?.after.startsWith('- La estrategia')).toBe(true)
+test('the word being read becomes inline code; nothing else in the Markdown moves', async () => {
+  expect(highlight(REPLY, WORDS, 5)).toBe(REPLY.replace('comparé', '**`comparé`**'))
 })
 
-test('a repeated common word is placed by its neighbours', async () => {
-  // "de" appears twice in the second paragraph; index 13 is the one before "2023".
-  const s = split(REPLY, WORDS, 13)
-  expect(s?.paragraph.slice(s.at, s.at + 3).join('')).toBe('de 2023')
-  expect(s?.before).toBe('Leí las **321 páginas** y comparé el libro.')
-  expect(s?.after).toBe('Fin.')
+test('a styled word keeps its styling around the mark', async () => {
+  expect(highlight(REPLY, WORDS, 2)).toBe(REPLY.replace('**321', '**`321`'))
 })
 
-test('styled words are found too', async () => {
-  const s = split(REPLY, WORDS, 11)
-  expect(s?.paragraph[s.at]).toBe('`ASO`')
+test('a word inside a table is not marked, so the columns never resize', async () => {
+  expect(highlight(REPLY, WORDS, 11)).toBeNull()
+})
+
+test('a list keeps its lines; only the word changes', async () => {
+  const list = '- uno dos\n- tres cuatro'
+  expect(highlight(list, 'uno dos tres cuatro'.split(' '), 2)).toBe('- uno dos\n- **`tres`** cuatro')
+})
+
+test('line mode marks every word of the sentence', async () => {
+  expect(highlight(REPLY, WORDS, 14, 'line')).toContain('**`Fin`** **`de`** **`la`** **`respuesta`**.')
 })
 
 test('a block that does not hold the current word is untouched', async () => {
-  expect(split('Otro bloque distinto.', WORDS, 5)).toBeNull()
+  expect(highlight('Otro bloque distinto.', WORDS, 5)).toBeNull()
 })
 
 test('only the message being read is chosen, not a short reply sharing words', async () => {
@@ -37,8 +38,22 @@ test('only the message being read is chosen, not a short reply sharing words', a
   expect(coverage('Leyendo la última respuesta en voz alta.', reading)).toBeLessThan(0.5)
 })
 
-test('line mode lights the whole sentence holding the word', async () => {
-  const s = split('Primera frase aquí. Segunda frase con la palabra. Tercera.', 'Primera frase aquí. Segunda frase con la palabra. Tercera.'.split(' '), 5)
-  const [from, to] = s?.sentence ?? [0, 0]
-  expect(s?.paragraph.slice(from, to + 1).join('')).toBe('Segunda frase con la palabra.')
+test('/aloud suggests its subcommands and their values', async () => {
+  expect(complete('/aloud p').map(r => r.text)).toEqual(['play', 'pause', 'provider', 'pronounce'])
+  expect(complete('/aloud provider ').map(r => r.text)).toEqual(['edge', 'pocket', 'system'])
+  expect(complete('/aloud provider po').map(r => r.text)).toEqual(['pocket'])
+  expect(complete('/aloud highlight o').map(r => r.text)).toEqual(['on', 'off'])
+  expect(complete('/aloud voice es-MX').map(r => r.text)).toEqual(['es-MX-JorgeNeural', 'es-MX-DaliaNeural'])
+  expect(complete('hola /aloud p')).toEqual([])
+  expect(complete('/aloud status x')).toEqual([])
 })
+
+test('the hint under the prompt shows what /aloud takes next', async () => {
+  expect(hintFor('/aloud ')).toContain('→ play · pause · finish')
+  expect(hintFor('/aloud provider ')).toBe('/aloud … → edge · pocket · system')
+  expect(hintFor('/aloud provider p')).toBe('/aloud … → pocket')
+  expect(hintFor('/aloud')).toBeUndefined()
+  expect(hintFor('hola')).toBeUndefined()
+})
+
+

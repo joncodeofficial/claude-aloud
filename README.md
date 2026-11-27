@@ -30,9 +30,10 @@ The same commands work in a terminal (`claude-aloud status`), and
 
 ## Highlight in Claude Code
 
-An optional Claude Code plugin highlights the word being read inside Claude's reply (the
-rest of the reply dims) and pauses the reading while you type or dictate. With
-claude-aloud installed as above, at the Claude Code prompt:
+An optional Claude Code plugin highlights the word being read inside Claude's reply
+(bold, in the code color; tables are left as they are), pauses the reading while you type
+or dictate, and suggests `/aloud` options as you type. With claude-aloud installed as above,
+at the Claude Code prompt:
 
 ```
 /plugin install aloud --marketplace joncodeofficial/claude-aloud

@@ -13,6 +13,6 @@ export type Reading = {
 
 declare module 'claude-code' {
   interface PluginState {
-    'aloud': { reading: Reading | null }
+    'aloud': { reading: Reading | null; draft: string }
   }
 }

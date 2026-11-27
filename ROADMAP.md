@@ -82,7 +82,10 @@ Scope: macOS and Linux. Windows is out of scope for now.
 
 ## Highlight mod
 
-- [x] Prototype Claude Code mod (`aloud-highlight`): inside the reply being read, the current word in reverse video and the rest dimmed; pauses the reading when you type or dictate
+- [x] Claude Code mod: inside the reply being read, the current word in bold code color (only a Markdown rewrite, so the layout never moves; tables are skipped, since marking a cell resizes the columns); pauses the reading when you type or dictate
+- [x] Tried and dropped: drawing the paragraph ourselves for a reverse-video word and a dimmed reply. Claude Code's own drawing is opaque to mods, so redrawing broke tables and line breaks and made the text jump
+- [x] `/aloud` autocomplete (subcommands and their values) and the options shown in the hint line under the prompt
+- [x] `/aloud` replies are only the result, in English; `argument-hint` lists the subcommands
 - [x] Mod in this repo as plugin `aloud` (`plugin/`), installable with `/plugin install aloud --marketplace joncodeofficial/claude-aloud` (plugin names can't start with `claude-`)
 - [ ] Move the hooks and `/aloud` into the plugin too, so `setup` isn't needed
 - [ ] Find `claude-aloud` without the `~/.local/bin` link (plugin option or PATH)
