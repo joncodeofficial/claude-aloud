@@ -21,4 +21,6 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(daemon, "PID_PATH", str(runtime / "daemon.pid"))
     monkeypatch.setattr(daemon, "LOG_PATH", str(runtime / "daemon.log"))
     monkeypatch.setattr(speak, "_player", None)
+    monkeypatch.setattr(speak, "_cache", None)
+    monkeypatch.setattr(speak, "_progress", {"id": 0, "words": [], "index": -1, "state": "idle"})
     return tmp_path

@@ -15,7 +15,7 @@ TRANSCRIPTS_DIR = os.path.expanduser("~/.claude/projects")
 SLASH_COMMANDS = ("aloud", "play")  # "play" only appears in older transcripts
 
 ALOUD_TEMPLATE = """---
-description: "Read-aloud: no argument toggles auto-read; play, pause, finish, on, off, status, provider [name], voice [name], speed <x>, highlight word|line, pronounce <term> <spoken>"
+description: "Read-aloud: no argument toggles auto-read; play, pause, finish, on, off, status, provider [name], voice [name or language], speed <x>, highlight word|line, pronounce <term> <spoken>"
 allowed-tools: "Bash({invoker} slash:*)"
 ---
 

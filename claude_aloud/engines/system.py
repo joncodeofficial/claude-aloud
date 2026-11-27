@@ -37,10 +37,14 @@ def _espeak() -> str | None:
 class SystemEngine(Engine):
     name = "system"
     blurb = "your OS voice (say / espeak) — zero install"
-    # macOS ships Spanish voices (Paulina, Mónica); espeak-ng uses language codes.
-    default_voice = "Paulina" if sys.platform == "darwin" else "es"
+    # Stock macOS voice per language; espeak-ng takes the language code itself.
+    MAC_DEFAULTS = {"es": "Paulina", "en": "Samantha", "fr": "Thomas", "de": "Anna",
+                    "it": "Alice", "pt": "Luciana", "nl": "Xander"}
 
-    def voices(self):
+    def default_voice(self, lang):
+        return self.MAC_DEFAULTS.get(lang, "") if sys.platform == "darwin" else lang
+
+    def voices(self, lang):
         if sys.platform == "darwin":
             try:
                 out = subprocess.run(["say", "-v", "?"], capture_output=True, text=True,
@@ -48,20 +52,21 @@ class SystemEngine(Engine):
                 found = {}
                 for line in out.splitlines():
                     m = re.match(r"^(\S+(?: \S+)*?)\s{2,}(\S+)\s+#\s*(.*)$", line)
-                    if m and m.group(2).startswith("es"):
+                    if m and m.group(2).startswith(lang) and "(" not in m.group(1):
                         found[m.group(1)] = m.group(3)[:50]
                 if found:
-                    return found
+                    default = self.default_voice(lang)
+                    return dict(sorted(found.items(), key=lambda kv: kv[0] != default))
             except (OSError, subprocess.TimeoutExpired):
                 pass
-        return {"(system default)": "leave voice unset"}
+        return {self.default_voice(lang): "espeak-ng language voice"}
 
     def checks(self):
         if sys.platform == "darwin":
             return []
         return [("espeak-ng (system engine)", bool(_espeak()), "apt install espeak-ng")]
 
-    def pieces(self, text, voice, speed, pronunciations):
+    def pieces(self, text, voice, speed, pronunciations, lang="es"):
         speech = fix_pronunciation(text, pronunciations)
         rate_wpm = str(int(175 * speed))
         with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:

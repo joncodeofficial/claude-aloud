@@ -139,8 +139,10 @@ OPS = {
     "status": lambda req: {"ok": True, "pid": os.getpid(),
                            "idle_s": time.monotonic() - _idle_since},
     "stop": _stop,
-    "pause": lambda req: speak.toggle_pause(),
+    "pause": lambda req: speak.pause(),
+    "resume": lambda req: {"ok": True, "resumed": speak.resume(req.get("text"))},
     "prompt": _prompt,
+    "progress": lambda req: speak.progress(with_words=bool(req.get("words"))),
     "shutdown": _shutdown,
 }
 
@@ -248,7 +250,7 @@ def serve() -> None:
     name = config.provider(cfg)
     t0 = time.monotonic()
     try:
-        engines.get(name).warm(config.current_voice(cfg, name))
+        engines.get(name).warm(config.current_voice(cfg, name), config.language(cfg))
         log(f"{name} ready in {time.monotonic() - t0:.2f}s")
     except Exception as e:
         log(f"{name} unavailable ({e}) — serving anyway")

@@ -6,7 +6,7 @@ import types
 import numpy as np
 import pytest
 
-from claude_aloud import engines
+from claude_aloud import config, engines
 from claude_aloud.engines import ProviderError
 from claude_aloud.engines.edge import SAMPLE_RATE, EdgeEngine
 from claude_aloud.engines.pocket import PocketEngine
@@ -77,11 +77,11 @@ class _FakePocketModel:
 
 def test_pocket_yields_one_piece_per_sentence(monkeypatch):
     engine = PocketEngine()
-    engine._model = _FakePocketModel()
+    engine._models["es"] = _FakePocketModel()
     pieces = list(engine.pieces("Hola mundo. Todo bien.", "lola", 1.0, {}))
     assert [p[2] for p in pieces] == [["Hola", "mundo."], ["Todo", "bien."]]
     assert all(rate == 24000 for _, rate, _, _ in pieces)
-    assert engine._states == {"lola": {"voice": "lola"}}
+    assert engine._states == {("es", "lola"): {"voice": "lola"}}
 
 
 def test_pocket_missing_library_gives_install_hint(monkeypatch):
@@ -91,7 +91,8 @@ def test_pocket_missing_library_gives_install_hint(monkeypatch):
 
 
 def test_every_engine_has_a_default_voice_and_resolves_by_alias():
-    assert all(e.default_voice for e in engines.ENGINES.values())
+    for lang in config.LANGUAGES:
+        assert all(e.default_voice(lang) for e in engines.ENGINES.values()), lang
     assert engines.resolve("Microsoft") == "edge"
     with pytest.raises(ProviderError):
         engines.resolve("loquendo")

@@ -16,15 +16,22 @@ class Engine:
 
     name = ""
     blurb = ""
-    default_voice = ""
     module = ""   # import name of the optional package it needs
     extra = ""    # pip extra that installs it: claude-aloud[<extra>]; "" = core
     spell_numbers = False  # write digits out in Spanish before synthesis
 
-    def voices(self) -> dict[str, str]:
+    def voices(self, lang: str) -> dict[str, str]:
+        """Voices for a language, the default first."""
         return {}
 
-    def warm(self, voice: str) -> None:
+    def default_voice(self, lang: str) -> str:
+        return next(iter(self.voices(lang)), "")
+
+    def language_of(self, voice: str) -> str | None:
+        """The language a voice speaks, when the engine can tell."""
+        return None
+
+    def warm(self, voice: str, lang: str) -> None:
         """Load models ahead of the first request (daemon start)."""
 
     def checks(self) -> list[tuple[str, bool, str]]:
@@ -42,19 +49,20 @@ class Engine:
         return ProviderError(f"{self.name} is not installed. Run: {self.install_hint()}  "
                              "— or switch engines: claude-aloud provider system")
 
-    def synth_sentence(self, sentence: str, voice: str, speed: float):
+    def synth_sentence(self, sentence: str, voice: str, speed: float, lang: str):
         """Return (float32 audio, sample_rate) for one spoken sentence."""
         raise NotImplementedError
 
-    def pieces(self, text: str, voice: str, speed: float, pronunciations: dict | None):
+    def pieces(self, text: str, voice: str, speed: float, pronunciations: dict | None,
+               lang: str = "es"):
         """Yield (audio, rate, display_words, word_timings) as audio is ready."""
         # Split the display text once: pronunciation fixes such as "vs." ->
         # "versus" drop punctuation, so re-splitting would misalign timings.
         for display in split_sentences(text):
             spoken = fix_pronunciation(display, pronunciations)
             if self.spell_numbers:
-                spoken = spell_numbers(spoken)
-            audio, rate = self.synth_sentence(spoken, voice, speed)
+                spoken = spell_numbers(spoken, lang)
+            audio, rate = self.synth_sentence(spoken, voice, speed, lang)
             words = display.split()
             yield audio, rate, words, estimate_word_timings(words, len(audio) / rate)
 

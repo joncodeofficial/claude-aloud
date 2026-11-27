@@ -15,6 +15,21 @@ _player: audio.Player | None = None
 _interrupted = threading.Event()
 _synthesis_lock = threading.Lock()
 
+# What is being read, for `claude-aloud watch` (the highlight mod): an id per
+# reading, its display words and the index of the word sounding now.
+_progress = {"id": 0, "words": [], "index": -1, "state": "idle"}
+
+# The last fully synthesized reading, so replaying it doesn't synthesize again.
+_cache: tuple | None = None  # (key, pieces)
+
+
+def progress(with_words: bool = False) -> dict:
+    snapshot = {k: v for k, v in _progress.items() if k != "words"}
+    snapshot["count"] = len(_progress["words"])  # grows as sentences are synthesized
+    if with_words:
+        snapshot["words"] = list(_progress["words"])
+    return snapshot
+
 
 def stop() -> None:
     _interrupted.set()
@@ -22,14 +37,24 @@ def stop() -> None:
         _player.stop()
 
 
-def toggle_pause() -> dict:
-    """Pause the current message, or resume it if it is paused."""
+def pause() -> dict:
+    """Pause the current message. Pausing twice keeps it paused."""
+    if _player is not None and _player.paused:
+        return {"ok": True, "already": True}
+    if _player is not None and _player.pause():
+        return {"ok": True}
+    return {"error": "nothing is playing"}  # finished, stopped or never started
+
+
+def resume(text: str | None = None) -> bool:
+    """Continue a paused message from where it stopped; False if none is paused,
+    or when `text` is given and the paused message isn't that text."""
+    if text is not None and _progress["words"] != text.split():
+        return False
     if _player is not None and _player.paused:
         _player.resume()
-        return {"ok": True, "paused": False}
-    if _player is not None and _player.pause():
-        return {"ok": True, "paused": True}
-    return {"error": "nothing is playing"}  # finished, stopped or never started
+        return True
+    return False
 
 
 def pause_if_playing() -> bool:
@@ -51,7 +76,8 @@ def install_signal_handlers() -> None:
 
 def _pieces(provider: str, text: str, voice: str, speed: float, cfg: dict):
     """Seam for tests: the engine's (audio, rate, words, timings) pieces."""
-    return engines.get(provider).pieces(text, voice, speed, cfg.get("pronunciations"))
+    return engines.get(provider).pieces(text, voice, speed, cfg.get("pronunciations"),
+                                        config.language(cfg))
 
 
 def speak(text: str, provider: str | None = None, voice: str | None = None,
@@ -69,18 +95,30 @@ def speak(text: str, provider: str | None = None, voice: str | None = None,
     player = audio.Player()
     _player = player
     words: list[str] = []
+    _progress.update(id=_progress["id"] + 1, words=words, index=-1, state="playing")
     timings: list[tuple[float, float]] = []
     state = {"error": None, "ttfa": None, "gen_time": None}
 
     def pieces():
-        """The first engine in the fallback chain that can start speaking."""
+        """The first engine in the fallback chain that can start speaking,
+        or the cached audio when the same text was read just before."""
+        global _cache
         nonlocal provider, voice
         chain = config.fallback_chain(provider)
         for i, name in enumerate(chain):
             if i:
                 provider, voice = name, config.current_voice(cfg, name)
+            key = (provider, voice, speed, config.language(cfg), text,
+                   tuple(sorted((cfg.get("pronunciations") or {}).items())))
+            if _cache is not None and _cache[0] == key:
+                yield from _cache[1]
+                return
             try:
-                yield from _pieces(provider, text, voice, speed, cfg)
+                made = []
+                for piece in _pieces(provider, text, voice, speed, cfg):
+                    made.append(piece)
+                    yield piece
+                _cache = (key, made)  # only a reading synthesized to the end
                 return
             except ProviderError as e:
                 if state["ttfa"] is not None or i == len(chain) - 1:
@@ -128,14 +166,18 @@ def speak(text: str, provider: str | None = None, voice: str | None = None,
     while not (player.stopped or _interrupted.is_set()):
         if player.drained.wait(0.05):
             break
-        if out is None or state["ttfa"] is None:
+        if state["ttfa"] is None:
+            continue
+        idx = max(0, sum(1 for ws, _ in timings if ws <= player.position) - 1)
+        _progress.update(index=idx, state="paused" if player.paused else "playing")
+        if out is None:
             continue
         drew = True
-        idx = max(0, sum(1 for ws, _ in timings if ws <= player.position) - 1)
         out.write(f"\r\033[K  {terminal.render_line(words, idx, cols, mode)}")
         out.flush()
 
     done.set()
+    _progress["state"] = "done"
     if _interrupted.is_set():
         player.stop()
     error = state["error"]

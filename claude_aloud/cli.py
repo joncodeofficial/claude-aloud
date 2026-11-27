@@ -75,13 +75,17 @@ def cmd_auto(args) -> str:
 
 
 def cmd_play(args) -> str:
-    """Read this session's latest response, even when auto-read is off (/aloud play)."""
+    """Read this session's latest response, even when auto-read is off
+    (/aloud play). If that response is the one paused, continue it instead."""
     path = claude.session_transcript(os.environ.get("CLAUDE_CODE_SESSION_ID"))
     if not path:
         raise UsageError("no transcript found for this session; run /aloud play inside Claude Code")
     spoken = text.truncate(text.clean_for_speech(claude.last_real_response(path)))
     if not spoken.strip():
         return "nothing to read: no previous response in this session"
+    if daemon.alive() and (daemon.send({"op": "resume", "text": spoken}, timeout=1.5)
+                           or {}).get("resumed"):
+        return "resumed"
     if not daemon.speak_text(spoken, tty_path=terminal.resolve_tty()):
         speak.speak(spoken, render=False)
     return "reading the latest response aloud"
@@ -96,11 +100,11 @@ def cmd_finish(args) -> str:
 
 
 def cmd_pause(args) -> str:
-    """Pause speech, or resume it if already paused."""
+    """Pause the reading; /aloud play continues it."""
     if not daemon.alive():
         return "nothing is playing"
     resp = daemon.send({"op": "pause"}, timeout=1.5) or {}
-    return resp.get("error") or ("paused" if resp.get("paused") else "resumed")
+    return resp.get("error") or ("already paused" if resp.get("already") else "paused")
 
 
 def cmd_status(args) -> str:
@@ -112,6 +116,7 @@ def cmd_status(args) -> str:
         f"claude-aloud {VERSION}",
         f"  auto-read  {'ON' if cfg.get('enabled', True) else 'OFF'}",
         f"  engine     {provider} — {engines.ENGINES[provider].blurb}",
+        f"  language   {config.LANGUAGES[config.language(cfg)]}",
         f"  voice      {config.current_voice(cfg, provider)}",
         f"  speed      {cfg.get('speed', 1.0)}x",
         f"  highlight  {cfg.get('highlight', 'word')}",
@@ -133,15 +138,33 @@ def cmd_provider(args) -> str:
 
 
 def cmd_voice(args) -> str:
+    """voice: list voices; voice <name>: pick one; voice <language>: switch language.
+
+    A voice of another language (es-MX-..., en-US-...) switches the language
+    too, so numbers and the fallback engines follow it.
+    """
     cfg = config.load()
     provider = config.provider(cfg)
-    current = config.current_voice(cfg, provider)
+    lang = config.language(cfg)
     if not args:
-        return "\n".join(f"{'▸' if vid.lower() == current.lower() else ' '} {vid:20s} {desc}"
-                         for vid, desc in engines.ENGINES[provider].voices().items())
-    cfg.setdefault("voices", {})[provider] = args[0]
+        current = config.current_voice(cfg, provider)
+        rows = [f"{'▸' if vid.lower() == current.lower() else ' '} {vid:20s} {desc}"
+                for vid, desc in engines.ENGINES[provider].voices(lang).items()]
+        return "\n".join(rows + [f"language: {lang} · other languages: " + ", ".join(
+            code for code in config.LANGUAGES if code != lang)])
+    choice = args[0]
+    new_lang = choice.lower() if choice.lower() in config.LANGUAGES else \
+        engines.ENGINES[provider].language_of(choice)
+    if new_lang and new_lang != lang:
+        cfg["language"] = new_lang
+        cfg["voices"] = {}  # the other engines take the new language's default voice
+    if choice.lower() not in config.LANGUAGES:
+        cfg.setdefault("voices", {})[provider] = choice
     config.save(cfg)
-    return f"{provider} voice → {args[0]}"
+    voice = config.current_voice(cfg, provider)
+    if new_lang and new_lang != lang:
+        return f"language → {config.LANGUAGES[new_lang]} ({provider} voice: {voice})"
+    return f"{provider} voice → {voice}"
 
 
 def cmd_speed(args) -> str:
@@ -223,6 +246,32 @@ def cmd_on_prompt(args) -> str:
     return ""
 
 
+def cmd_watch(args) -> str:
+    """Stream what is being read as JSON lines, for the highlight mod.
+
+    One line per change: {"id", "index", "state", "count"}, plus "words"
+    when a reading starts or its word list grows. Runs until the pipe closes.
+    """
+    import json
+    import time
+
+    last, last_words = None, None
+    try:
+        while True:
+            now = daemon.send({"op": "progress"}, timeout=1.0) if daemon.alive() else None
+            now = now or {"id": None, "index": -1, "state": "idle", "count": 0}
+            if now.get("id") is not None and (now["id"], now.get("count")) != last_words:
+                now = daemon.send({"op": "progress", "words": True}, timeout=1.0) or now
+                last_words = (now.get("id"), now.get("count"))
+            if now != last:
+                print(json.dumps(now, ensure_ascii=False), flush=True)
+                last = {k: v for k, v in now.items() if k != "words"}
+                now = last
+            time.sleep(0.1 if now.get("state") == "playing" else 0.5)
+    except (BrokenPipeError, KeyboardInterrupt):
+        return ""
+
+
 def cmd_daemon(args) -> str:
     daemon.serve()
     return ""
@@ -255,9 +304,10 @@ COMMANDS = {
     # Internal: run by the hooks and the slash commands.
     "on-prompt": cmd_on_prompt,
     "daemon": cmd_daemon,
+    "watch": cmd_watch,
     "slash": cmd_slash,
 }
-HIDDEN = {"on-prompt", "daemon", "slash"}
+HIDDEN = {"on-prompt", "daemon", "slash", "watch"}
 SLASH = {"auto", "play", "finish", "pause", "status", "provider", "voice", "speed",
          "highlight", "pronounce"}
 

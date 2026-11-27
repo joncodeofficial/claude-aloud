@@ -11,10 +11,12 @@ class FakeEngine(Engine):
     """
 
     name = "fake"
-    default_voice = "fake"
 
     def __init__(self, synth):
         self.synth = synth
 
-    def synth_sentence(self, sentence, voice, speed):
+    def voices(self, lang):
+        return {"fake": "test voice"}
+
+    def synth_sentence(self, sentence, voice, speed, lang):
         return self.synth(sentence), RATE

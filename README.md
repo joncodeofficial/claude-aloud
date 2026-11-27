@@ -1,6 +1,6 @@
 # claude-aloud
 
-Spanish text-to-speech for [Claude Code](https://github.com/anthropics/claude-code).
+Text-to-speech for [Claude Code](https://github.com/anthropics/claude-code), Spanish by default.
 Claude finishes a response, claude-aloud reads it aloud.
 
 ## Install
@@ -18,9 +18,10 @@ and add `--index https://download.pytorch.org/whl/cpu` to skip the large CUDA bu
 | In Claude Code | |
 |---|---|
 | `/aloud` | Turn auto-read on or off |
-| `/aloud play` | Read the latest response now |
-| `/aloud pause` · `/aloud finish` | Pause and resume, or end the reading |
+| `/aloud play` | Continue a paused reading, or read the latest response |
+| `/aloud pause` · `/aloud finish` | Pause, or end the reading |
 | `/aloud voice [name]` · `/aloud speed <x>` | Pick a voice, set the speed |
+| `/aloud voice <language>` | Switch language: es, en, fr, de, it, pt, nl |
 | `/aloud status` | Show the settings |
 
 The same commands work in a terminal (`claude-aloud status`), and

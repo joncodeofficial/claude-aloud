@@ -6,6 +6,10 @@ from .engines import ENGINES
 
 CONFIG_PATH = os.path.expanduser("~/.config/claude-aloud/config.json")
 HIGHLIGHT_MODES = ("word", "line")
+# Languages every engine can speak (Pocket TTS ships a model for each).
+LANGUAGES = {"es": "Español", "en": "English", "fr": "Français", "de": "Deutsch",
+             "it": "Italiano", "pt": "Português", "nl": "Nederlands"}
+DEFAULT_LANGUAGE = "es"
 # Default engine first; if one can't speak (offline, missing package), the next one does.
 FALLBACK_ORDER = ("edge", "pocket", "system")
 DEFAULT_PROVIDER = FALLBACK_ORDER[0]
@@ -17,7 +21,8 @@ def default_config() -> dict:
     return {
         "enabled": True,  # auto-read each response
         "provider": DEFAULT_PROVIDER,
-        "voices": {name: engine.default_voice for name, engine in ENGINES.items()},
+        "language": DEFAULT_LANGUAGE,
+        "voices": {},  # engine -> chosen voice; unset means the language's default
         "speed": 1.0,
         "highlight": "word",  # terminal highlight while speaking: "word" or "line"
         # term -> spoken form, merged over the built-in pronunciation table.
@@ -72,5 +77,10 @@ def fallback_chain(name: str) -> list[str]:
     return list(FALLBACK_ORDER[FALLBACK_ORDER.index(name):])
 
 
+def language(cfg: dict) -> str:
+    lang = cfg.get("language")
+    return lang if lang in LANGUAGES else DEFAULT_LANGUAGE
+
+
 def current_voice(cfg: dict, provider: str) -> str:
-    return (cfg.get("voices") or {}).get(provider) or ENGINES[provider].default_voice
+    return (cfg.get("voices") or {}).get(provider) or ENGINES[provider].default_voice(language(cfg))

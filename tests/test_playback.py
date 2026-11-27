@@ -147,21 +147,25 @@ if __name__ == "__main__":
     unittest.main()
 
 
-class TogglePauseTests(unittest.TestCase):
+class PauseResumeTests(unittest.TestCase):
     def setUp(self):
         patcher = mock.patch.object(audio, "sd", fake_sd())
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def toggle_with(self, player):
+    def with_player(self, player, fn):
         with mock.patch.object(speak, "_player", player):
-            return speak.toggle_pause()
+            return fn()
 
-    def test_pause_then_resume(self):
+    def test_pause_only_pauses_and_resume_continues(self):
         p = audio.Player(24000)
         p.append(np.ones(24000 * 60, dtype=np.float32))
-        self.assertEqual(self.toggle_with(p), {"ok": True, "paused": True})
-        self.assertEqual(self.toggle_with(p), {"ok": True, "paused": False})
+        self.assertEqual(self.with_player(p, speak.pause), {"ok": True})
+        self.assertEqual(self.with_player(p, speak.pause), {"ok": True, "already": True})
+        self.assertTrue(p.paused)
+        self.assertTrue(self.with_player(p, speak.resume))
+        self.assertFalse(p.paused)
+        self.assertFalse(self.with_player(p, speak.resume))  # not paused any more
         p.stop()
 
     def test_finished_or_stopped_speech_reports_nothing_playing(self):
@@ -171,7 +175,8 @@ class TogglePauseTests(unittest.TestCase):
         stopped.append(np.ones(24000, dtype=np.float32))
         stopped.stop()
         for player in (None, done, stopped):
-            self.assertEqual(self.toggle_with(player), {"error": "nothing is playing"})
+            self.assertEqual(self.with_player(player, speak.pause), {"error": "nothing is playing"})
+            self.assertFalse(self.with_player(player, speak.resume))
 
 
 class FallbackTests(unittest.TestCase):
@@ -198,3 +203,33 @@ class FallbackTests(unittest.TestCase):
     def test_last_engine_failing_reports_the_error(self):
         stats = self.speak_with({"system": FakeEngine(self.broken)}, "system")
         self.assertEqual(stats["error"], "offline")
+
+
+class CacheAndProgressTests(unittest.TestCase):
+    def speak_counting(self, text, calls):
+        def synth(sentence):
+            calls.append(sentence)
+            return np.full(2400, 0.5, dtype=np.float32)
+        with (
+            mock.patch.object(audio, "sd", fake_sd()),
+            mock.patch.dict(engines.ENGINES, {"fake": FakeEngine(synth)}),
+        ):
+            return speak.speak(text, provider="fake", render=False)
+
+    def test_replaying_the_same_text_reuses_the_audio(self):
+        calls = []
+        self.speak_counting("Uno. Dos.", calls)
+        stats = self.speak_counting("Uno. Dos.", calls)
+        self.assertEqual(calls, ["Uno.", "Dos."])  # synthesized once
+        self.assertTrue(stats["finished"])
+        self.speak_counting("Otro texto.", calls)
+        self.assertEqual(calls[-1], "Otro texto.")
+
+    def test_progress_reports_words_and_the_last_index(self):
+        self.speak_counting("Hola mundo bonito.", [])
+        p = speak.progress(with_words=True)
+        self.assertEqual(p["words"], ["Hola", "mundo", "bonito."])
+        self.assertEqual(p["state"], "done")
+        self.assertEqual(p["id"], 1)
+        self.assertNotIn("words", speak.progress())
+        self.assertEqual(speak.progress()["count"], 3)

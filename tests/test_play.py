@@ -4,7 +4,7 @@ import os
 
 import pytest
 
-from claude_aloud import claude, cli, config, daemon, terminal
+from claude_aloud import claude, cli, config, daemon, speak, terminal
 
 
 def _assistant(text):
@@ -69,3 +69,42 @@ def test_play_with_only_command_turns_reads_nothing(tmp_path):
     transcript = tmp_path / "s.jsonl"
     transcript.write_text(json.dumps(_user("<command-name>/aloud</command-name><command-args>play</command-args>")) + "\n")
     assert claude.last_real_response(str(transcript)) == ""
+
+
+def _session_with_reply(reply):
+    project = os.path.join(claude.TRANSCRIPTS_DIR, "-p")
+    os.makedirs(project, exist_ok=True)
+    with open(os.path.join(project, "sid.jsonl"), "w") as f:
+        f.write(json.dumps(_assistant(reply)) + "\n")
+
+
+def test_play_continues_the_latest_response_when_it_is_the_one_paused(monkeypatch):
+    _session_with_reply("The latest answer, paused halfway through.")
+    sent, spoke = [], []
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "sid")
+    monkeypatch.setattr(daemon, "alive", lambda: True)
+    monkeypatch.setattr(daemon, "send", lambda p, **kw: sent.append(p) or {"ok": True, "resumed": True})
+    monkeypatch.setattr(daemon, "speak_text", lambda text, **kw: spoke.append(text) or True)
+    assert cli.cmd_play([]) == "resumed"
+    assert sent == [{"op": "resume", "text": "The latest answer, paused halfway through."}]
+    assert spoke == []
+
+
+def test_play_reads_the_latest_response_when_an_older_one_is_paused(monkeypatch):
+    _session_with_reply("The newest answer.")
+    spoke = []
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "sid")
+    monkeypatch.setattr(daemon, "alive", lambda: True)
+    monkeypatch.setattr(daemon, "send", lambda p, **kw: {"ok": True, "resumed": False})
+    monkeypatch.setattr(daemon, "speak_text", lambda text, **kw: spoke.append(text) or True)
+    assert "reading" in cli.cmd_play([])
+    assert spoke == ["The newest answer."]
+
+
+def test_resume_only_continues_the_message_it_was_given(monkeypatch):
+    from unittest import mock
+    player = mock.Mock(paused=True)
+    monkeypatch.setattr(speak, "_player", player)
+    monkeypatch.setattr(speak, "_progress", {"id": 1, "words": ["Old", "reply."], "index": 0, "state": "paused"})
+    assert speak.resume("A new reply.") is False
+    assert speak.resume("Old reply.") is True
