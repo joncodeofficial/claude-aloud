@@ -224,10 +224,12 @@ def cmd_doctor(args) -> str:
         except Exception:
             has_output = False
         rows.append(("audio output device", has_output, "no output device found"))
-    rows += [("Stop hook installed", claude.hook_installed(), "claude-aloud setup"),
-             ("/aloud command installed", os.path.exists(claude.ALOUD_COMMAND_PATH), "claude-aloud setup")]
     lines = [f"{'✓' if ok else '✗'} {label}" + (f"  ({hint})" if hint and not ok else "")
              for label, ok, hint in rows]
+    # The plugin reads, pauses and answers /aloud itself; setup's hooks are the
+    # alternative for people without it, so their absence is no fault.
+    lines.append("✓ Claude Code hooks (setup)" if claude.hook_installed() else
+                 "· Claude Code hooks (setup): not installed — fine with the aloud plugin")
     lines.append(f"{'✓' if daemon.alive() else '·'} daemon "
                  + ("running" if daemon.alive() else "not running — fine, starts on first speak"))
     lines.append(f"config: {config.CONFIG_PATH}")
