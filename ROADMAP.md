@@ -75,7 +75,7 @@ Scope: macOS and Linux. Windows is out of scope for now.
 
 - [x] Edge and Pocket TTS in the base install; no extras
 - [ ] Make Pocket TTS optional again (`claude-aloud[pocket]`): the base download drops PyTorch and the model, defaults to the OS voice, and `setup` or `doctor` suggests installing Pocket
-- [ ] One-line install: `uv tool install claude-aloud`, then `claude-aloud setup`
+- [x] Install: `uv tool install claude-aloud` plus `/plugin install aloud --marketplace joncodeofficial/claude-aloud` (tested clean from GitHub with uv)
 - [x] Package as a Claude Code plugin for `/plugin install`
 - [ ] Publish to PyPI
 - [x] CI on GitHub Actions (tests + ruff, Python 3.11–3.14)
