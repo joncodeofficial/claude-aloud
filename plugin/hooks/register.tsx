@@ -208,11 +208,12 @@ function targetBlock(now: Reading): string | null {
 /** The status-line entry for what claude-aloud is doing, or undefined for none. */
 export function statusFor(now: Reading | null): string | undefined {
   if (!now) return undefined
+  // Claude Code already shows the plugin's name before the entry.
   if (now.state === 'loading') {
-    return now.provider === 'edge' ? 'aloud: fetching audio from Edge…' : `aloud: preparing ${now.provider ?? 'audio'}…`
+    return now.provider === 'edge' ? 'fetching audio from Edge…' : `preparing ${now.provider ?? 'audio'}…`
   }
-  if (now.state === 'playing') return 'aloud: reading'
-  if (now.state === 'paused') return 'aloud: paused · /aloud play continues'
+  if (now.state === 'playing') return 'reading'
+  if (now.state === 'paused') return 'paused · /aloud play continues'
   return undefined
 }
 

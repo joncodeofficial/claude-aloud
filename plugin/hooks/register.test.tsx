@@ -68,9 +68,9 @@ test('a reply with a code block is still recognized as the one being read', asyn
 test('the status line says when Edge is still fetching, and what the reading is doing', async () => {
   const at = (state: string, provider: string | null = 'edge') =>
     statusFor({ id: 1, words: [], index: -1, state, mode: 'word', provider })
-  expect(at('loading')).toBe('aloud: fetching audio from Edge…')
-  expect(at('loading', 'pocket')).toBe('aloud: preparing pocket…')
-  expect(at('playing')).toBe('aloud: reading')
+  expect(at('loading')).toBe('fetching audio from Edge…')
+  expect(at('loading', 'pocket')).toBe('preparing pocket…')
+  expect(at('playing')).toBe('reading')
   expect(at('paused')).toContain('paused')
   expect(at('done')).toBeUndefined()
   expect(statusFor(null)).toBeUndefined()
