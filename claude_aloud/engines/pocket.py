@@ -8,6 +8,7 @@ class PocketEngine(Engine):
     blurb = "local Pocket TTS (Kyutai), Spanish — best local quality"
     default_voice = "lola"
     module = "pocket_tts"
+    spell_numbers = True  # it reads digits poorly in Spanish
 
     def __init__(self):
         self._model = None

@@ -234,6 +234,39 @@ def remap_timings(timings: list[tuple[float, float]], n: int) -> list[tuple[floa
     return out
 
 
+_DIGITS = r"(?<![\w.,])"  # a number starts at a word boundary, not mid-token
+_NUMBER_END = r"(?![\w]|[.,]\d)"
+
+
+def _es(n: int) -> str:
+    from num2words import num2words
+    return num2words(n, lang="es")
+
+
+def spell_numbers(text: str) -> str:
+    """Write numbers out in Spanish words, for engines that misread digits.
+
+    Handles versions (2.1.287), thousands (3.970 / 3,970), decimals (2,5),
+    percentages and plain integers. Digits inside words (mp3, x86) stay.
+    """
+    def version(m):
+        return " punto ".join(_es(int(p)) for p in m.group(0).lstrip("v").split("."))
+
+    def thousands(m):
+        return _es(int(re.sub(r"[.,]", "", m.group(0))))
+
+    def decimal(m):
+        whole, frac = re.split(r"[.,]", m.group(0))
+        return f"{_es(int(whole))} coma " + " ".join(_es(int(d)) for d in frac) \
+            if frac.startswith("0") else f"{_es(int(whole))} coma {_es(int(frac))}"
+
+    text = re.sub(rf"{_DIGITS}(\d+(?:[.,]\d+)?)\s?%", lambda m: f"{m.group(1)} por ciento", text)
+    text = re.sub(rf"(?<![\w.,])v?\d+(?:\.\d+){{2,}}{_NUMBER_END}", version, text)
+    text = re.sub(rf"{_DIGITS}\d{{1,3}}(?:[.,]\d{{3}})+{_NUMBER_END}", thousands, text)
+    text = re.sub(rf"{_DIGITS}\d+[.,]\d+{_NUMBER_END}", decimal, text)
+    return re.sub(rf"{_DIGITS}\d+{_NUMBER_END}", lambda m: _es(int(m.group(0))), text)
+
+
 def truncate(text: str, limit: int = MAX_CHARS) -> str:
     """Cut long text at a word boundary."""
     if len(text) <= limit:

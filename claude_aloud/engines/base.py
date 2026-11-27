@@ -1,7 +1,8 @@
 """What every TTS engine provides, and the shared sentence-by-sentence loop."""
 import importlib.util
 
-from ..text import estimate_word_timings, fix_pronunciation, remap_timings, split_sentences
+from ..text import (estimate_word_timings, fix_pronunciation, remap_timings, spell_numbers,
+                    split_sentences)
 
 
 class ProviderError(Exception):
@@ -18,6 +19,7 @@ class Engine:
     default_voice = ""
     module = ""   # import name of the optional package it needs
     extra = ""    # pip extra that installs it: claude-aloud[<extra>]; "" = core
+    spell_numbers = False  # write digits out in Spanish before synthesis
 
     def voices(self) -> dict[str, str]:
         return {}
@@ -49,8 +51,10 @@ class Engine:
         # Split the display text once: pronunciation fixes such as "vs." ->
         # "versus" drop punctuation, so re-splitting would misalign timings.
         for display in split_sentences(text):
-            audio, rate = self.synth_sentence(fix_pronunciation(display, pronunciations),
-                                              voice, speed)
+            spoken = fix_pronunciation(display, pronunciations)
+            if self.spell_numbers:
+                spoken = spell_numbers(spoken)
+            audio, rate = self.synth_sentence(spoken, voice, speed)
             words = display.split()
             yield audio, rate, words, estimate_word_timings(words, len(audio) / rate)
 

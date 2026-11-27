@@ -22,6 +22,7 @@ dependencies = [
     "sounddevice>=0.4",
     "numpy",
     "pocket-tts>=4.0",
+    "num2words>=0.5",
 ]
 
 [project.optional-dependencies]
