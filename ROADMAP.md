@@ -33,6 +33,11 @@ Scope: macOS and Linux. Windows is out of scope for now.
 - [x] `/aloud finish` replaces `stop`, so it isn't confused with `pause`
 - [x] `/aloud play` skips replies to `/aloud` and Claude Code's synthetic messages
 - [x] A highlighting terminal run waits for the reading, so the shell prompt can't draw over it
+- [x] `/aloud pause` only pauses; `/aloud play` continues it when the paused reading is the latest response, else reads the latest response
+- [x] Languages es, en, fr, de, it, pt, nl through `/aloud voice <language>` (or a voice of that language): Pocket model, default voices and spelled-out numbers follow it
+- [x] Edge's Spanish default is Latin American (`es-MX-JorgeNeural`)
+- [x] Replaying the same reading reuses its audio (first sound in ~0.2 s instead of ~2 s)
+- [x] `claude-aloud watch` streams the word being read, for the highlight mod
 
 ## Phase 0: Identity
 
@@ -74,6 +79,14 @@ Scope: macOS and Linux. Windows is out of scope for now.
 - [ ] Package as a Claude Code plugin (`plugin.json` + hooks) for `/plugin install`
 - [ ] Publish to PyPI
 - [x] CI on GitHub Actions (tests + ruff, Python 3.11–3.14)
+
+## Highlight mod
+
+- [x] Prototype Claude Code mod (`aloud-highlight`): inside the reply being read, the current word in reverse video and the rest dimmed; pauses the reading when you type or dictate
+- [ ] Move the mod into this repo and package it with the hooks as one plugin for ClaudeMod (`.claude-plugin/marketplace.json`)
+- [ ] Find `claude-aloud` without the `~/.local/bin` link (plugin option or PATH)
+- [ ] Check it on the main-screen layout (tmux, `CLAUDE_CODE_NO_FLICKER=0`), where drawn rows may not redraw
+- [ ] `line` mode in the mod
 
 ## Optional
 
