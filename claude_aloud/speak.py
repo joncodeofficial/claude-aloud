@@ -23,14 +23,13 @@ def stop() -> None:
 
 
 def toggle_pause() -> dict:
-    """Pause the current message, or resume it (from the top if it finished)."""
-    if _player is None:
-        return {"error": "nothing to play"}
-    if _player.paused:
+    """Pause the current message, or resume it if it is paused."""
+    if _player is not None and _player.paused:
         _player.resume()
-    else:
-        _player.pause()
-    return {"ok": True, "paused": _player.paused, "pos": _player.position}
+        return {"ok": True, "paused": False}
+    if _player is not None and _player.pause():
+        return {"ok": True, "paused": True}
+    return {"error": "nothing is playing"}  # finished, stopped or never started
 
 
 def pause_if_playing() -> bool:
@@ -73,13 +72,30 @@ def speak(text: str, provider: str | None = None, voice: str | None = None,
     timings: list[tuple[float, float]] = []
     state = {"error": None, "ttfa": None, "gen_time": None}
 
+    def pieces():
+        """The first engine in the fallback chain that can start speaking."""
+        nonlocal provider, voice
+        chain = config.fallback_chain(provider)
+        for i, name in enumerate(chain):
+            if i:
+                provider, voice = name, config.current_voice(cfg, name)
+            try:
+                yield from _pieces(provider, text, voice, speed, cfg)
+                return
+            except ProviderError as e:
+                if state["ttfa"] is not None or i == len(chain) - 1:
+                    raise  # audio already played, or nothing left to try
+                sys.stderr.write(f"claude-aloud: {provider} unavailable ({e}); "
+                                 f"trying {chain[i + 1]}\n")
+                words.clear()
+                timings.clear()
+
     def produce():
         with _synthesis_lock:
             try:
                 if player.stopped:
                     return
-                for chunk, rate, piece_words, piece_timings in _pieces(
-                        provider, text, voice, speed, cfg):
+                for chunk, rate, piece_words, piece_timings in pieces():
                     if player.stopped:
                         return
                     offset = player.duration

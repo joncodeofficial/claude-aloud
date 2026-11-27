@@ -13,7 +13,6 @@ class EdgeEngine(Engine):
     blurb = "Microsoft Edge neural voices — free, online, text goes to Microsoft"
     default_voice = "es-ES-AlvaroNeural"
     module = "edge_tts"
-    extra = "edge"
 
     def voices(self):
         return {

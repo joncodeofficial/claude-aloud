@@ -134,7 +134,7 @@ class DaemonProtocolTests(unittest.TestCase):
     def test_playback_controls_report_no_audio_before_first_synthesis(self):
         pause = _send(self.sock_path, {"op": "pause"})
 
-        self.assertEqual(pause.get("error"), "nothing to play")
+        self.assertEqual(pause.get("error"), "nothing is playing")
 
     def test_speak_empty_text_is_rejected(self):
         resp = _send(self.sock_path, {"op": "speak", "text": "  ", "tty_path": "/dev/null"})

@@ -47,7 +47,7 @@ def test_edge_returns_exact_word_timings(fake_edge):
 
 def test_edge_missing_library_gives_install_hint(monkeypatch):
     monkeypatch.setitem(sys.modules, "edge_tts", None)
-    with pytest.raises(ProviderError, match=r"claude-aloud\[edge\]"):
+    with pytest.raises(ProviderError, match=r"uv tool install --reinstall claude-aloud "):
         EdgeEngine().synth("Hola", "", 1.0)
 
 

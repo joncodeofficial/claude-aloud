@@ -10,12 +10,12 @@ from . import text
 SETTINGS_PATH = os.path.expanduser("~/.claude/settings.json")
 COMMANDS_DIR = os.path.expanduser("~/.claude/commands")
 ALOUD_COMMAND_PATH = os.path.join(COMMANDS_DIR, "aloud.md")
-PLAY_COMMAND_PATH = os.path.join(COMMANDS_DIR, "play.md")
+LEGACY_PLAY_PATH = os.path.join(COMMANDS_DIR, "play.md")  # older installs had a /play
 TRANSCRIPTS_DIR = os.path.expanduser("~/.claude/projects")
-SLASH_COMMANDS = ("aloud", "play")
+SLASH_COMMANDS = ("aloud", "play")  # "play" only appears in older transcripts
 
 ALOUD_TEMPLATE = """---
-description: "Read-aloud control: no argument toggles auto-read; on, off, stop, pause, status, provider [name], voice [name], speed <x>, highlight word|line, pronounce <term> <spoken>"
+description: "Read-aloud: no argument toggles auto-read; play, pause, finish, on, off, status, provider [name], voice [name], speed <x>, highlight word|line, pronounce <term> <spoken>"
 allowed-tools: "Bash({invoker} slash:*)"
 ---
 
@@ -27,20 +27,6 @@ Relay the result above to the user in one short line. It already reflects the
 outcome. Do not run any other commands. If it shows an error, briefly say how
 to fix it.
 """
-
-PLAY_TEMPLATE = """---
-description: "Read Claude's latest response aloud, even when auto-read is off"
-allowed-tools: "Bash({invoker} play:*)"
----
-
-## Read-aloud result
-
-!`{invoker} play`
-
-Relay the result above to the user in one short line. Do not run any other
-commands. If it shows an error, briefly say how to fix it.
-"""
-
 
 # ── settings.json ──
 
@@ -96,9 +82,9 @@ def _hook(command: str, timeout: int) -> dict:
 
 
 def install(invoker: str) -> list[str]:
-    """Add the Stop and UserPromptSubmit hooks and write /aloud and /play.
+    """Add the Stop and UserPromptSubmit hooks and write the /aloud command.
 
-    Returns the slash command files written. Raises SettingsError, leaving
+    Returns the slash command file written. Raises SettingsError, leaving
     everything untouched, if settings.json can't be parsed.
     """
     settings = load_settings()
@@ -109,10 +95,23 @@ def install(invoker: str) -> list[str]:
     settings["hooks"] = hooks
     save_settings(settings)
     os.makedirs(COMMANDS_DIR, exist_ok=True)
-    for path, template in ((ALOUD_COMMAND_PATH, ALOUD_TEMPLATE), (PLAY_COMMAND_PATH, PLAY_TEMPLATE)):
-        with open(path, "w") as f:
-            f.write(template.format(invoker=invoker))
-    return [ALOUD_COMMAND_PATH, PLAY_COMMAND_PATH]
+    with open(ALOUD_COMMAND_PATH, "w") as f:
+        f.write(ALOUD_TEMPLATE.format(invoker=invoker))
+    _remove_legacy_play()
+    return [ALOUD_COMMAND_PATH]
+
+
+def _remove_legacy_play() -> list[str]:
+    """Delete the /play command older versions wrote, but only if it is ours."""
+    try:
+        with open(LEGACY_PLAY_PATH) as f:
+            ours = is_our_hook(f.read())
+    except OSError:
+        return []
+    if ours:
+        os.unlink(LEGACY_PLAY_PATH)
+        return [LEGACY_PLAY_PATH]
+    return []
 
 
 def uninstall() -> tuple[int, list[str]]:
@@ -129,10 +128,10 @@ def uninstall() -> tuple[int, list[str]]:
             del hooks[event]
     settings["hooks"] = hooks
     save_settings(settings)
-    files = [p for p in (ALOUD_COMMAND_PATH, PLAY_COMMAND_PATH) if os.path.exists(p)]
+    files = [ALOUD_COMMAND_PATH] if os.path.exists(ALOUD_COMMAND_PATH) else []
     for path in files:
         os.unlink(path)
-    return removed, files
+    return removed, files + _remove_legacy_play()
 
 
 # ── hook input and transcripts ──
@@ -166,37 +165,72 @@ def _transcript_lines(path: str | None, last: int | None = None) -> list[dict]:
     return entries
 
 
+def _assistant_text(entry: dict) -> str:
+    message = entry.get("message") or {}
+    if message.get("model") == "<synthetic>":
+        return ""  # Claude Code's own filler, e.g. "No response requested." after an interrupt
+    content = message.get("content") or []
+    return "\n".join(b.get("text", "") for b in content
+                     if isinstance(b, dict) and b.get("type") == "text")
+
+
+def _prompt_text(entry: dict) -> str | None:
+    """The text of a user prompt entry; None for tool results and meta entries."""
+    if entry.get("type") != "user" or entry.get("isMeta"):
+        return None
+    content = (entry.get("message") or {}).get("content")
+    if isinstance(content, list):
+        if any(isinstance(b, dict) and b.get("type") == "tool_result" for b in content):
+            return None
+        content = " ".join(b.get("text", "") for b in content if isinstance(b, dict))
+    return content or ""
+
+
+def _is_our_command(prompt: str) -> bool:
+    return any(f"<command-name>/{name}</command-name>" in prompt for name in SLASH_COMMANDS)
+
+
 def last_assistant_text(data: dict) -> str:
     """The latest assistant message in a Stop-hook payload or its transcript."""
     if data.get("last_assistant_message"):
         return data["last_assistant_message"]
     for entry in _transcript_lines(data.get("transcript_path")):
-        if entry.get("type") != "assistant":
-            continue
-        content = (entry.get("message") or {}).get("content") or []
-        texts = [b.get("text", "") for b in content
-                 if isinstance(b, dict) and b.get("type") == "text"]
-        if texts:
-            return "\n".join(texts)
+        if entry.get("type") == "assistant" and _assistant_text(entry):
+            return _assistant_text(entry)
     return ""
 
 
+def last_real_response(path: str) -> str:
+    """The latest assistant text that answered a real prompt, for /aloud play.
+
+    Replies to /aloud only relay a command's result ("finished"),
+    so they are skipped and the response before them is returned.
+    """
+    reply = ""
+    for entry in _transcript_lines(path):
+        if entry.get("type") == "assistant" and not reply:
+            reply = _assistant_text(entry)
+            continue
+        prompt = _prompt_text(entry)
+        if prompt is None:
+            continue
+        if _is_our_command(prompt):
+            reply = ""  # that turn only answered our command
+        elif reply:
+            return reply
+    return reply
+
+
 def answered_slash_command(data: dict) -> bool:
-    """True when the turn that just ended answered /aloud or /play.
+    """True when the turn that just ended answered /aloud.
 
     That reply only relays the command's result ("paused"), so reading it
     would undo a pause or read the same response twice.
     """
     for entry in _transcript_lines(data.get("transcript_path"), last=200):
-        if entry.get("type") != "user" or entry.get("isMeta"):
-            continue
-        content = (entry.get("message") or {}).get("content")
-        if isinstance(content, list):
-            if any(isinstance(b, dict) and b.get("type") == "tool_result" for b in content):
-                continue
-            content = " ".join(b.get("text", "") for b in content if isinstance(b, dict))
-        return any(f"<command-name>/{name}</command-name>" in (content or "")
-                   for name in SLASH_COMMANDS)
+        prompt = _prompt_text(entry)
+        if prompt is not None:
+            return _is_our_command(prompt)
     return False
 
 

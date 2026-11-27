@@ -13,7 +13,7 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(claude, "SETTINGS_PATH", str(tmp_path / "settings.json"))
     monkeypatch.setattr(claude, "COMMANDS_DIR", str(tmp_path / "commands"))
     monkeypatch.setattr(claude, "ALOUD_COMMAND_PATH", str(tmp_path / "commands" / "aloud.md"))
-    monkeypatch.setattr(claude, "PLAY_COMMAND_PATH", str(tmp_path / "commands" / "play.md"))
+    monkeypatch.setattr(claude, "LEGACY_PLAY_PATH", str(tmp_path / "commands" / "play.md"))
     monkeypatch.setattr(claude, "TRANSCRIPTS_DIR", str(tmp_path / "projects"))
     runtime = tmp_path / "runtime"
     monkeypatch.setattr(daemon, "RUNTIME_DIR", str(runtime))

@@ -67,7 +67,7 @@ def test_setup_then_uninstall_preserves_other_settings():
     assert after["model"] == "opus" and after["permissions"] == original["permissions"]
     assert len(after["hooks"]["Stop"]) == 2
     assert after["hooks"]["UserPromptSubmit"][0]["hooks"][0]["command"].endswith(" on-prompt")
-    assert os.path.exists(claude.ALOUD_COMMAND_PATH) and os.path.exists(claude.PLAY_COMMAND_PATH)
+    assert os.listdir(claude.COMMANDS_DIR) == ["aloud.md"]  # everything lives under /aloud
     cli.cmd_uninstall([])
     assert json.loads(read()) == original
     assert not os.path.exists(claude.ALOUD_COMMAND_PATH)
@@ -82,3 +82,15 @@ def test_save_is_atomic_and_leaves_no_temp_file():
     claude.save_settings({"a": 1})
     assert json.loads(read()) == {"a": 1}
     assert not os.path.exists(claude.SETTINGS_PATH + ".claude-aloud.tmp")
+
+
+def test_setup_replaces_an_old_play_command_but_not_someone_elses(tmp_path):
+    os.makedirs(claude.COMMANDS_DIR)
+    with open(claude.LEGACY_PLAY_PATH, "w") as f:
+        f.write("!`/usr/bin/claude-aloud play`")
+    cli.cmd_setup([])
+    assert not os.path.exists(claude.LEGACY_PLAY_PATH)
+    with open(claude.LEGACY_PLAY_PATH, "w") as f:
+        f.write("another plugin's /play")
+    cli.cmd_setup([])
+    assert os.path.exists(claude.LEGACY_PLAY_PATH)

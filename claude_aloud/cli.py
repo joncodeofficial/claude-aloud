@@ -75,12 +75,11 @@ def cmd_auto(args) -> str:
 
 
 def cmd_play(args) -> str:
-    """Read this session's latest response, even when auto-read is off (/play)."""
+    """Read this session's latest response, even when auto-read is off (/aloud play)."""
     path = claude.session_transcript(os.environ.get("CLAUDE_CODE_SESSION_ID"))
     if not path:
-        raise UsageError("no transcript found for this session; run /play inside Claude Code")
-    spoken = text.truncate(text.clean_for_speech(
-        claude.last_assistant_text({"transcript_path": path})))
+        raise UsageError("no transcript found for this session; run /aloud play inside Claude Code")
+    spoken = text.truncate(text.clean_for_speech(claude.last_real_response(path)))
     if not spoken.strip():
         return "nothing to read: no previous response in this session"
     if not daemon.speak_text(spoken, tty_path=terminal.resolve_tty()):
@@ -88,11 +87,12 @@ def cmd_play(args) -> str:
     return "reading the latest response aloud"
 
 
-def cmd_stop(args) -> str:
+def cmd_finish(args) -> str:
+    """End the reading (unlike pause, it can't be resumed)."""
     if not daemon.alive():
         return "nothing is playing"
     daemon.send({"op": "stop"}, timeout=1.0)
-    return "stopped"
+    return "finished"
 
 
 def cmd_pause(args) -> str:
@@ -198,8 +198,7 @@ def cmd_doctor(args) -> str:
             has_output = False
         rows.append(("audio output device", has_output, "no output device found"))
     rows += [("Stop hook installed", claude.hook_installed(), "claude-aloud setup"),
-             ("/aloud command installed", os.path.exists(claude.ALOUD_COMMAND_PATH), "claude-aloud setup"),
-             ("/play command installed", os.path.exists(claude.PLAY_COMMAND_PATH), "claude-aloud setup")]
+             ("/aloud command installed", os.path.exists(claude.ALOUD_COMMAND_PATH), "claude-aloud setup")]
     lines = [f"{'✓' if ok else '✗'} {label}" + (f"  ({hint})" if hint and not ok else "")
              for label, ok, hint in rows]
     lines.append(f"{'✓' if daemon.alive() else '·'} daemon "
@@ -244,7 +243,7 @@ COMMANDS = {
     "uninstall": cmd_uninstall,
     "auto": cmd_auto,
     "play": cmd_play,
-    "stop": cmd_stop,
+    "finish": cmd_finish,
     "pause": cmd_pause,
     "status": cmd_status,
     "provider": cmd_provider,
@@ -259,7 +258,7 @@ COMMANDS = {
     "slash": cmd_slash,
 }
 HIDDEN = {"on-prompt", "daemon", "slash"}
-SLASH = {"auto", "play", "stop", "pause", "status", "provider", "voice", "speed",
+SLASH = {"auto", "play", "finish", "pause", "status", "provider", "voice", "speed",
          "highlight", "pronounce"}
 
 

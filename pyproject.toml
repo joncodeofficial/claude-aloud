@@ -21,12 +21,11 @@ classifiers = [
 dependencies = [
     "sounddevice>=0.4",
     "numpy",
+    "edge-tts>=7.0",
+    "miniaudio>=1.60",
     "pocket-tts>=4.0",
     "num2words>=0.5",
 ]
-
-[project.optional-dependencies]
-edge = ["edge-tts>=7.0", "miniaudio>=1.60"]
 
 [project.urls]
 Homepage = "https://github.com/joncodeofficial/claude-aloud"

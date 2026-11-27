@@ -18,8 +18,8 @@ and add `--index https://download.pytorch.org/whl/cpu` to skip the large CUDA bu
 | In Claude Code | |
 |---|---|
 | `/aloud` | Turn auto-read on or off |
-| `/play` | Read the latest response now |
-| `/aloud stop` · `/aloud pause` | Stop, or pause and resume |
+| `/aloud play` | Read the latest response now |
+| `/aloud pause` · `/aloud finish` | Pause and resume, or end the reading |
 | `/aloud voice [name]` · `/aloud speed <x>` | Pick a voice, set the speed |
 | `/aloud status` | Show the settings |
 
@@ -28,13 +28,16 @@ The same commands work in a terminal (`claude-aloud status`), and
 
 ## Voices
 
-| Engine | Install | Notes |
+| Engine | Runs | Notes |
 |---|---|---|
-| `pocket` | included | Local [Pocket TTS](https://github.com/kyutai-labs/pocket-tts). Default |
-| `system` | included | Your OS voice (Paulina on macOS). No model download |
-| `edge` | `[edge]` | Microsoft neural voices. Online: the text is sent to Microsoft |
+| `edge` | Online | Microsoft neural voices (Álvaro, Elvira, Jorge…). **Default** |
+| `pocket` | Locally | [Pocket TTS](https://github.com/kyutai-labs/pocket-tts). Used when Edge can't speak |
+| `system` | Locally | Your OS voice (Paulina on macOS). Last resort |
 
-Switch with `claude-aloud provider <name>`.
+If an engine can't start (no internet, missing model), the next one in the list reads instead.
+
+**Privacy:** with `edge`, the text of each response is sent to Microsoft's free, unofficial
+Edge read-aloud service. To keep everything on your machine: `claude-aloud provider pocket`.
 
 ## Uninstall
 

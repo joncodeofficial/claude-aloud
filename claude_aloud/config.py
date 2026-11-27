@@ -6,7 +6,9 @@ from .engines import ENGINES
 
 CONFIG_PATH = os.path.expanduser("~/.config/claude-aloud/config.json")
 HIGHLIGHT_MODES = ("word", "line")
-DEFAULT_PROVIDER = "pocket"
+# Default engine first; if one can't speak (offline, missing package), the next one does.
+FALLBACK_ORDER = ("edge", "pocket", "system")
+DEFAULT_PROVIDER = FALLBACK_ORDER[0]
 
 _cache: dict | None = None
 
@@ -61,6 +63,13 @@ def provider(cfg: dict) -> str:
     """The configured engine, falling back to the default if it's gone."""
     name = cfg.get("provider")
     return name if name in ENGINES else DEFAULT_PROVIDER
+
+
+def fallback_chain(name: str) -> list[str]:
+    """`name`, then the engines after it in FALLBACK_ORDER."""
+    if name not in FALLBACK_ORDER:
+        return [name]
+    return list(FALLBACK_ORDER[FALLBACK_ORDER.index(name):])
 
 
 def current_voice(cfg: dict, provider: str) -> str:

@@ -1,7 +1,7 @@
 # Roadmap
 
-Spanish text-to-speech for Claude Code. Local engines by default, no API keys; Edge is the one optional online engine.
-Reads each response aloud when it finishes, unless turned off (`/aloud` toggles); `/play` reads the latest one on demand.
+Spanish text-to-speech for Claude Code. No API keys. Edge (online) by default, falling back to Pocket and then the OS voice.
+Reads each response aloud when it finishes, unless turned off (`/aloud` toggles); `/aloud play` reads the latest one on demand.
 Built for personal use first; anyone else is welcome to use it.
 
 Scope: macOS and Linux. Windows is out of scope for now.
@@ -12,9 +12,10 @@ Scope: macOS and Linux. Windows is out of scope for now.
 - **Origin:** code from claude-voice, not a GitHub fork. Keep its MIT license and Null-Phnix's copyright; credit it in the README
 - **Language:** Python
 - **Platforms:** macOS and Linux
-- **Engines:** `pocket` is the default and ships in the base install; `system` (the OS voice) needs no download. `edge` (Microsoft neural voices) is optional: free, online, unofficial, and it sends the text to Microsoft. Its MP3 is decoded with `miniaudio`, so there is no ffmpeg dependency
-- **Base install:** `sounddevice`, `numpy` and `pocket-tts` (pulls PyTorch). Extra: `[edge]`
+- **Engines:** fallback chain `edge` → `pocket` → `system`, all in the base install. Edge sends the text to Microsoft; `provider pocket` keeps it local `edge` (Microsoft neural voices) is optional: free, online, unofficial, and it sends the text to Microsoft. Its MP3 is decoded with `miniaudio`, so there is no ffmpeg dependency
+- **Base install:** `sounddevice`, `numpy`, `edge-tts` + `miniaudio`, `pocket-tts` (pulls PyTorch), `num2words`. No extras
 - **Install:** `uv tool install claude-aloud`, then `claude-aloud setup`; also as a Claude Code plugin via `/plugin install`
+- **Commands:** everything lives under `/aloud` (no bare `/play`, which could clash with other plugins)
 
 ## Done
 
@@ -22,12 +23,16 @@ Scope: macOS and Linux. Windows is out of scope for now.
 - [x] Removed the original project's GitHub templates, CODEOWNERS and contributing docs
 - [x] `/aloud` slash command instead of `/voice` (avoids clashing with Claude Code's native dictation)
 - [x] Cloud providers removed (OpenAI, ElevenLabs, Grok, custom); then Kokoro removed too; `pocket`, `system` and the optional `edge` remain
-- [x] `/play`: read this session's latest response on demand, even when auto-read is off
+- [x] `/aloud play`: read this session's latest response on demand, even when auto-read is off
 - [x] Trimmed the CLI to 12 commands: `setup`, `uninstall`, `auto`, `play`, `stop`, `pause`, `status`, `provider`, `voice`, `speed`, `highlight`, `doctor` (`on-prompt`, `daemon`, `slash` are internal)
 - [x] Removed per-terminal mute, volume, themes, project announce, demo, benchmark, history/replay, clipboard reading and the Raycast/Hammerspoon integrations
 - [x] Removed per-session/per-project rules, multi-terminal routing and rarely-touched settings (now constants)
 - [x] Highlighting simplified to one terminal line, `word` or `line` mode (`claude-aloud highlight`, `/aloud highlight`)
 - [x] New prompts pause the current reading (`on-prompt` hook)
+- [x] Pocket reads numbers as Spanish words (`num2words`): integers, years, decimals, thousands, percentages, versions
+- [x] `/aloud finish` replaces `stop`, so it isn't confused with `pause`
+- [x] `/aloud play` skips replies to `/aloud` and Claude Code's synthetic messages
+- [x] A highlighting terminal run waits for the reading, so the shell prompt can't draw over it
 
 ## Phase 0: Identity
 
@@ -55,7 +60,7 @@ Scope: macOS and Linux. Windows is out of scope for now.
 
 - [x] Pocket TTS (Kyutai) Spanish model, voice `lola` (~12x real time on an M-series CPU; weights CC-BY-4.0)
 - [x] Edge neural voices (Álvaro, Elvira, Jorge, Dalia, ...) with exact word timings
-- [x] Default engine: Pocket (`lola`)
+- [x] Default engine: Edge (`es-ES-AlvaroNeural`), then Pocket (`lola`), then the OS voice
 - [x] Credit Kyutai (CC-BY-4.0) in the README
 - [ ] Daemon socket path too long on macOS (104-char limit for Unix sockets) when `$HOME` is very long: the daemon fails to bind and speech falls back to the hook process, so pause/stop don't work. Fall back to a short path (e.g. under `/tmp`, private to the user) when needed
 - [ ] Maybe Piper (`es_ES` voices: sharvard, davefx), only if it beats Pocket TTS somewhere
@@ -63,7 +68,7 @@ Scope: macOS and Linux. Windows is out of scope for now.
 
 ## Phase 4: Distribution
 
-- [x] Pocket TTS in the base install; `[edge]` is the only extra
+- [x] Edge and Pocket TTS in the base install; no extras
 - [ ] Make Pocket TTS optional again (`claude-aloud[pocket]`): the base download drops PyTorch and the model, defaults to the OS voice, and `setup` or `doctor` suggests installing Pocket
 - [ ] One-line install: `uv tool install claude-aloud`, then `claude-aloud setup`
 - [ ] Package as a Claude Code plugin (`plugin.json` + hooks) for `/plugin install`

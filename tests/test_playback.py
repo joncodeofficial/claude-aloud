@@ -145,3 +145,56 @@ class StreamingSpeakTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TogglePauseTests(unittest.TestCase):
+    def setUp(self):
+        patcher = mock.patch.object(audio, "sd", fake_sd())
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def toggle_with(self, player):
+        with mock.patch.object(speak, "_player", player):
+            return speak.toggle_pause()
+
+    def test_pause_then_resume(self):
+        p = audio.Player(24000)
+        p.append(np.ones(24000 * 60, dtype=np.float32))
+        self.assertEqual(self.toggle_with(p), {"ok": True, "paused": True})
+        self.assertEqual(self.toggle_with(p), {"ok": True, "paused": False})
+        p.stop()
+
+    def test_finished_or_stopped_speech_reports_nothing_playing(self):
+        done = audio.Player(24000)
+        done.finish_input()
+        stopped = audio.Player(24000)
+        stopped.append(np.ones(24000, dtype=np.float32))
+        stopped.stop()
+        for player in (None, done, stopped):
+            self.assertEqual(self.toggle_with(player), {"error": "nothing is playing"})
+
+
+class FallbackTests(unittest.TestCase):
+    """Edge → Pocket → system: an engine that can't start hands over to the next."""
+
+    def speak_with(self, engines_by_name, provider):
+        with (
+            mock.patch.object(audio, "sd", fake_sd()),
+            mock.patch.dict(engines.ENGINES, engines_by_name),
+        ):
+            return speak.speak("Hola mundo.", provider=provider, render=False)
+
+    @staticmethod
+    def broken(sentence):
+        raise engines.ProviderError("offline")
+
+    def test_falls_back_in_order_until_one_speaks(self):
+        ok = FakeEngine(lambda s: np.full(2400, 0.5, dtype=np.float32))
+        stats = self.speak_with({"edge": FakeEngine(self.broken), "pocket": FakeEngine(self.broken),
+                                 "system": ok}, "edge")
+        self.assertTrue(stats["finished"])
+        self.assertEqual(stats["provider"], "system")
+
+    def test_last_engine_failing_reports_the_error(self):
+        stats = self.speak_with({"system": FakeEngine(self.broken)}, "system")
+        self.assertEqual(stats["error"], "offline")
