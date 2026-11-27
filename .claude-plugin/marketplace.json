@@ -1,6 +1,9 @@
 {
   "name": "aloud",
-  "owner": { "name": "jonpena" },
+  "description": "claude-aloud: Claude Code replies read aloud, Spanish by default, with the word being read highlighted.",
+  "owner": {
+    "name": "jonpena"
+  },
   "plugins": [
     {
       "name": "aloud",
