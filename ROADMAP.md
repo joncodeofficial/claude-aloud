@@ -83,10 +83,11 @@ Scope: macOS and Linux. Windows is out of scope for now.
 ## Highlight mod
 
 - [x] Prototype Claude Code mod (`aloud-highlight`): inside the reply being read, the current word in reverse video and the rest dimmed; pauses the reading when you type or dictate
-- [ ] Move the mod into this repo and package it with the hooks as one plugin for ClaudeMod (`.claude-plugin/marketplace.json`)
+- [x] Mod in this repo as plugin `aloud` (`plugin/`), installable with `/plugin install aloud --marketplace joncodeofficial/claude-aloud` (plugin names can't start with `claude-`)
+- [ ] Move the hooks and `/aloud` into the plugin too, so `setup` isn't needed
 - [ ] Find `claude-aloud` without the `~/.local/bin` link (plugin option or PATH)
 - [ ] Check it on the main-screen layout (tmux, `CLAUDE_CODE_NO_FLICKER=0`), where drawn rows may not redraw
-- [ ] `line` mode in the mod
+- [x] `/aloud highlight on|off|word|line`; `line` lights the whole sentence
 
 ## Optional
 

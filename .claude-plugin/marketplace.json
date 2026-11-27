@@ -1,0 +1,11 @@
+{
+  "name": "aloud",
+  "owner": { "name": "jonpena" },
+  "plugins": [
+    {
+      "name": "aloud",
+      "source": "./plugin",
+      "description": "Highlights the word claude-aloud is reading inside Claude's reply, and pauses the reading while you type or dictate."
+    }
+  ]
+}

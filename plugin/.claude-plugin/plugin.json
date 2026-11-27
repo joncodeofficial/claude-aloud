@@ -1,0 +1,11 @@
+{
+  "name": "aloud",
+  "version": "0.1.0",
+  "description": "Highlights the word claude-aloud is reading inside Claude's reply, and pauses the reading while you type or dictate.",
+  "types": "./types/index.d.ts",
+  "author": {
+    "name": "jonpena"
+  },
+  "license": "MIT",
+  "homepage": "https://github.com/joncodeofficial/claude-aloud"
+}

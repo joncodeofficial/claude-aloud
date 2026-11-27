@@ -28,6 +28,20 @@ and add `--index https://download.pytorch.org/whl/cpu` to skip the large CUDA bu
 The same commands work in a terminal (`claude-aloud status`), and
 `claude-aloud "Hola"` reads any text.
 
+## Highlight in Claude Code
+
+An optional Claude Code plugin highlights the word being read inside Claude's reply (the
+rest of the reply dims) and pauses the reading while you type or dictate. With
+claude-aloud installed as above, at the Claude Code prompt:
+
+```
+/plugin install aloud --marketplace joncodeofficial/claude-aloud
+```
+
+Turn it on or off with `/aloud highlight on` / `/aloud highlight off`, or light the whole
+sentence with `/aloud highlight line`. It needs Claude Code's fullscreen layout (the default;
+not inside tmux).
+
 ## Voices
 
 | Engine | Runs | Notes |
