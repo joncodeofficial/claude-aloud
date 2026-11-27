@@ -94,22 +94,23 @@ def ensure(wait_seconds: int = SPAWN_WAIT) -> bool:
 
 
 def speak_text(text: str, provider: str | None = None, voice: str | None = None,
-               tty_path: str = "/dev/tty", render: bool = False) -> bool:
-    """Hand text to the daemon. False means the caller should speak in-process.
+               tty_path: str = "/dev/tty", render: bool = False) -> dict | None:
+    """Hand text to the daemon: its answer (`queued`, `cached`, `provider`), or
+    None when the caller should speak in-process.
 
     When it highlights on the caller's terminal, wait until the reading ends:
     otherwise the shell prompt comes back and draws over the highlight line.
     """
     if not ensure():
-        return False
+        return None
     request = {"op": "speak", "text": text, "provider": provider, "voice": voice,
                "tty_path": tty_path, "render": render, "wait": render}
     try:
         resp = send(request, timeout=None if render else 5.0)
     except KeyboardInterrupt:
         send({"op": "stop"}, timeout=1.0)
-        return True
-    return bool(resp and (resp.get("queued") or resp.get("done")))
+        return {"done": True}
+    return resp if resp and (resp.get("queued") or resp.get("done")) else None
 
 
 # ── server ──
@@ -166,7 +167,10 @@ def _speak(req: dict, conn: socket.socket) -> None:
     # so a new request preempts the old one.
     wait = bool(req.get("wait"))
     if not wait:
-        _reply(conn, {"queued": True})
+        # Say whether the audio is ready, so the caller can warn that an online
+        # engine will take a few seconds.
+        _reply(conn, {"queued": True, "provider": provider,
+                      "cached": speak.is_cached(text, provider, voice)})
         conn.close()
     speak.stop()
     with _playback_lock:

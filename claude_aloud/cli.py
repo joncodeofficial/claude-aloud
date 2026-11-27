@@ -86,8 +86,11 @@ def cmd_play(args) -> str:
     if daemon.alive() and (daemon.send({"op": "resume", "text": spoken}, timeout=1.5)
                            or {}).get("resumed"):
         return "resumed"
-    if not daemon.speak_text(spoken, tty_path=terminal.resolve_tty()):
+    resp = daemon.speak_text(spoken, tty_path=terminal.resolve_tty())
+    if resp is None:
         speak.speak(spoken, render=False)
+    elif resp.get("provider") == "edge" and not resp.get("cached"):
+        return "fetching the audio from Edge, playback starts in a few seconds"
     return "reading the latest response aloud"
 
 

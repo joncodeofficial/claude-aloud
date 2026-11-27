@@ -23,6 +23,16 @@ _progress = {"id": 0, "words": [], "index": -1, "state": "idle"}
 _cache: tuple | None = None  # (key, pieces)
 
 
+def _cache_key(provider: str, voice: str, text: str, cfg: dict) -> tuple:
+    return (provider, voice, float(cfg.get("speed", 1.0)), config.language(cfg), text,
+            tuple(sorted((cfg.get("pronunciations") or {}).items())))
+
+
+def is_cached(text: str, provider: str, voice: str) -> bool:
+    """Whether this reading's audio is ready, so it starts without synthesis."""
+    return _cache is not None and _cache[0] == _cache_key(provider, voice, text, config.load())
+
+
 def progress(with_words: bool = False) -> dict:
     snapshot = {k: v for k, v in _progress.items() if k != "words"}
     snapshot["count"] = len(_progress["words"])  # grows as sentences are synthesized
@@ -108,8 +118,7 @@ def speak(text: str, provider: str | None = None, voice: str | None = None,
         for i, name in enumerate(chain):
             if i:
                 provider, voice = name, config.current_voice(cfg, name)
-            key = (provider, voice, speed, config.language(cfg), text,
-                   tuple(sorted((cfg.get("pronunciations") or {}).items())))
+            key = _cache_key(provider, voice, text, cfg)
             if _cache is not None and _cache[0] == key:
                 yield from _cache[1]
                 return

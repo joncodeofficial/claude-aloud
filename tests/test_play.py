@@ -24,7 +24,7 @@ def test_play_speaks_latest_response_even_when_auto_read_is_off(monkeypatch):
     sent = []
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "abc-123")
     monkeypatch.setattr(terminal, "resolve_tty", lambda: "/dev/ttys001")
-    monkeypatch.setattr(daemon, "speak_text", lambda text, **kw: sent.append(text) or True)
+    monkeypatch.setattr(daemon, "speak_text", lambda text, **kw: sent.append(text) or {"queued": True})
 
     assert "reading" in cli.cmd_play([])
     assert sent == ["The latest answer from Claude, long enough to be read."]
@@ -84,7 +84,7 @@ def test_play_continues_the_latest_response_when_it_is_the_one_paused(monkeypatc
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "sid")
     monkeypatch.setattr(daemon, "alive", lambda: True)
     monkeypatch.setattr(daemon, "send", lambda p, **kw: sent.append(p) or {"ok": True, "resumed": True})
-    monkeypatch.setattr(daemon, "speak_text", lambda text, **kw: spoke.append(text) or True)
+    monkeypatch.setattr(daemon, "speak_text", lambda text, **kw: spoke.append(text) or {"queued": True})
     assert cli.cmd_play([]) == "resumed"
     assert sent == [{"op": "resume", "text": "The latest answer, paused halfway through."}]
     assert spoke == []
@@ -96,7 +96,7 @@ def test_play_reads_the_latest_response_when_an_older_one_is_paused(monkeypatch)
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "sid")
     monkeypatch.setattr(daemon, "alive", lambda: True)
     monkeypatch.setattr(daemon, "send", lambda p, **kw: {"ok": True, "resumed": False})
-    monkeypatch.setattr(daemon, "speak_text", lambda text, **kw: spoke.append(text) or True)
+    monkeypatch.setattr(daemon, "speak_text", lambda text, **kw: spoke.append(text) or {"queued": True})
     assert "reading" in cli.cmd_play([])
     assert spoke == ["The newest answer."]
 
@@ -123,3 +123,17 @@ def test_a_command_typed_mid_turn_does_not_hide_that_turns_final_answer(tmp_path
     ]
     transcript.write_text("".join(json.dumps(e) + "\n" for e in entries))
     assert claude.last_real_response(str(transcript)) == "Found it: the real answer, after the tools."
+
+
+@pytest.mark.parametrize("answer,message", [
+    ({"queued": True, "provider": "edge", "cached": False},
+     "fetching the audio from Edge, playback starts in a few seconds"),
+    ({"queued": True, "provider": "edge", "cached": True}, "reading the latest response aloud"),
+    ({"queued": True, "provider": "pocket", "cached": False}, "reading the latest response aloud"),
+])
+def test_play_says_when_edge_is_still_fetching(monkeypatch, answer, message):
+    _session_with_reply("The newest answer.")
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "sid")
+    monkeypatch.setattr(daemon, "alive", lambda: False)
+    monkeypatch.setattr(daemon, "speak_text", lambda text, **kw: answer)
+    assert cli.cmd_play([]) == message
