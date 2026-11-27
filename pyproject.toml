@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "claude-aloud"
+version = "0.1.0"
+description = "Spanish text-to-speech for Claude Code with word-by-word highlighting. Local engines by default, no API keys."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+authors = [{name = "jonpena"}]
+keywords = ["claude-code", "tts", "voice", "spanish", "pocket-tts", "kokoro", "edge-tts", "local"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Topic :: Multimedia :: Sound/Audio :: Speech",
+]
+dependencies = [
+    "sounddevice>=0.4",
+    "numpy",
+]
+
+[project.optional-dependencies]
+pocket = ["pocket-tts>=4.0"]
+kokoro = ["kokoro>=0.7"]
+edge = ["edge-tts>=7.0", "miniaudio>=1.60"]
+all = ["pocket-tts>=4.0", "kokoro>=0.7", "edge-tts>=7.0", "miniaudio>=1.60"]
+
+[project.urls]
+Homepage = "https://github.com/joncodeofficial/claude-aloud"
+Issues = "https://github.com/joncodeofficial/claude-aloud/issues"
+
+[project.scripts]
+claude-aloud = "claude_aloud.cli:main"
+
+[tool.setuptools]
+packages = ["claude_aloud", "claude_aloud.engines"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

@@ -1,0 +1,167 @@
+"""Speak one text: synthesize on a worker thread, play as audio arrives, and
+highlight the current word or line on the user's terminal."""
+import signal
+import sys
+import threading
+import time
+
+from . import audio, config, engines, terminal
+from .engines import ProviderError
+
+CHIME = True  # short sound when speech starts and ends
+
+# The current (or most recent) Player, so stop/pause can reach it.
+_player: audio.Player | None = None
+_interrupted = threading.Event()
+_synthesis_lock = threading.Lock()
+
+
+def stop() -> None:
+    _interrupted.set()
+    if _player is not None:
+        _player.stop()
+
+
+def toggle_pause() -> dict:
+    """Pause the current message, or resume it (from the top if it finished)."""
+    if _player is None:
+        return {"error": "nothing to play"}
+    if _player.paused:
+        _player.resume()
+    else:
+        _player.pause()
+    return {"ok": True, "paused": _player.paused, "pos": _player.position}
+
+
+def pause_if_playing() -> bool:
+    return _player is not None and _player.pause()
+
+
+def install_signal_handlers() -> None:
+    """Ctrl+C in a direct `claude-aloud "text"` run: stop audio, fix the terminal."""
+    def handle(sig, frame):
+        stop()
+        if audio.sd is not None:
+            audio.sd.stop()
+        terminal.restore()
+        sys.exit(0)
+
+    signal.signal(signal.SIGINT, handle)
+    signal.signal(signal.SIGTERM, handle)
+
+
+def _pieces(provider: str, text: str, voice: str, speed: float, cfg: dict):
+    """Seam for tests: the engine's (audio, rate, words, timings) pieces."""
+    return engines.get(provider).pieces(text, voice, speed, cfg.get("pronunciations"))
+
+
+def speak(text: str, provider: str | None = None, voice: str | None = None,
+          tty_path: str = "/dev/tty", render: bool = True) -> dict:
+    global _player
+    cfg = config.load()
+    provider = provider or cfg.get("provider", "kokoro")
+    voice = voice or config.current_voice(cfg, provider)
+    speed = float(cfg.get("speed", 1.0))
+    mode = cfg.get("highlight", "word")
+    audio.require_audio()
+    _interrupted.clear()
+
+    t0 = time.monotonic()
+    player = audio.Player()
+    _player = player
+    words: list[str] = []
+    timings: list[tuple[float, float]] = []
+    state = {"error": None, "ttfa": None, "gen_time": None}
+
+    def produce():
+        with _synthesis_lock:
+            try:
+                if player.stopped:
+                    return
+                for chunk, rate, piece_words, piece_timings in _pieces(
+                        provider, text, voice, speed, cfg):
+                    if player.stopped:
+                        return
+                    offset = player.duration
+                    words.extend(piece_words)
+                    timings.extend((offset + ws, offset + we) for ws, we in piece_timings)
+                    if not len(chunk):
+                        continue
+                    first = state["ttfa"] is None
+                    if first and CHIME:
+                        audio.play_chime_start()
+                    player.append(chunk, rate)
+                    if first:
+                        state["ttfa"] = time.monotonic() - t0
+            except Exception as e:
+                state["error"] = e
+                player.stop()
+            finally:
+                state["gen_time"] = time.monotonic() - t0
+                player.finish_input()
+
+    out = terminal.open_tty(tty_path) if render else None
+    done = threading.Event()
+    if out is not None:
+        out.write(terminal.HIDE_CURSOR)
+        terminal.on_keypress(tty_path, stop, done)
+    threading.Thread(target=produce, daemon=True).start()
+
+    cols = terminal.term_width(out) if out else 0
+    drew = False
+    while not (player.stopped or _interrupted.is_set()):
+        if player.drained.wait(0.05):
+            break
+        if out is None or state["ttfa"] is None:
+            continue
+        drew = True
+        idx = max(0, sum(1 for ws, _ in timings if ws <= player.position) - 1)
+        out.write(f"\r\033[K  {terminal.render_line(words, idx, cols, mode)}")
+        out.flush()
+
+    done.set()
+    if _interrupted.is_set():
+        player.stop()
+    error = state["error"]
+    finished = player.drained.is_set() and not player.stopped and error is None
+    terminal.restore()
+    if finished and CHIME and state["ttfa"] is not None:
+        audio.play_chime_end()
+    if out is not None:
+        if drew:
+            terminal.clear_line(out)
+        else:
+            out.write(terminal.SHOW_CURSOR)
+            out.flush()
+
+    # Report failures after clearing the highlight so the message stays visible.
+    # A later sentence can fail even though the first one already played.
+    if error is not None:
+        if out is not None:
+            out.write(f"  ✗ claude-aloud ({provider}): {error}\n")
+            out.flush()
+        sys.stderr.write(f"claude-aloud: {provider}: {error}\n")
+    if out is not None:
+        out.close()
+
+    stats = {
+        "ttfa": state["ttfa"] or 0.0,
+        "gen_time": state["gen_time"] or 0.0,
+        "audio_duration": player.duration,
+        "total_time": time.monotonic() - t0,
+        "words": len(words),
+        "provider": provider,
+        "voice": voice,
+        "finished": finished,
+    }
+    if error is not None:
+        stats["error"] = str(error)
+    outcome = "failed" if error is not None else ("done" if finished else "stopped")
+    sys.stderr.write(f"claude-aloud: ttfa={stats['ttfa']:.2f}s gen={stats['gen_time']:.2f}s "
+                     f"total={stats['total_time']:.2f}s words={len(words)} "
+                     f"provider={provider} voice={voice} {outcome}\n")
+    # Let the daemon's audio-device retry run when nothing has played yet.
+    # Once playback began, return the partial failure instead of replaying it.
+    if error is not None and state["ttfa"] is None and not isinstance(error, ProviderError):
+        raise error
+    return stats
