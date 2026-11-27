@@ -12,8 +12,8 @@ Scope: macOS and Linux. Windows is out of scope for now.
 - **Origin:** code from claude-voice, not a GitHub fork. Keep its MIT license and Null-Phnix's copyright; credit it in the README
 - **Language:** Python
 - **Platforms:** macOS and Linux
-- **Engines:** local by default (`pocket`, `kokoro`, `system`). `edge` (Microsoft neural voices) is optional: free, online, unofficial, and it sends the text to Microsoft. Its MP3 is decoded with `miniaudio`, so there is no ffmpeg dependency
-- **Base install:** light (`sounddevice` + `numpy`), using the OS voice. Extras: `[pocket]`, `[kokoro]`, `[edge]`, `[all]`
+- **Engines:** `pocket` is the default and ships in the base install; `system` (the OS voice) needs no download. `edge` (Microsoft neural voices) is optional: free, online, unofficial, and it sends the text to Microsoft. Its MP3 is decoded with `miniaudio`, so there is no ffmpeg dependency
+- **Base install:** `sounddevice`, `numpy` and `pocket-tts` (pulls PyTorch). Extra: `[edge]`
 - **Install:** `uv tool install claude-aloud`, then `claude-aloud setup`; also as a Claude Code plugin via `/plugin install`
 
 ## Done
@@ -21,8 +21,7 @@ Scope: macOS and Linux. Windows is out of scope for now.
 - [x] Fresh git history; original project credited in `LICENSE`
 - [x] Removed the original project's GitHub templates, CODEOWNERS and contributing docs
 - [x] `/aloud` slash command instead of `/voice` (avoids clashing with Claude Code's native dictation)
-- [x] Kokoro picks its language from the voice prefix (`ef_dora`, `em_alex`, `em_santa` speak Spanish)
-- [x] Cloud providers removed (OpenAI, ElevenLabs, Grok, custom); only `kokoro` and `system` remain
+- [x] Cloud providers removed (OpenAI, ElevenLabs, Grok, custom); then Kokoro removed too; `pocket`, `system` and the optional `edge` remain
 - [x] `/play`: read this session's latest response on demand, even when auto-read is off
 - [x] Trimmed the CLI to 12 commands: `setup`, `uninstall`, `auto`, `play`, `stop`, `pause`, `status`, `provider`, `voice`, `speed`, `highlight`, `doctor` (`on-prompt`, `daemon`, `slash` are internal)
 - [x] Removed per-terminal mute, volume, themes, project announce, demo, benchmark, history/replay, clipboard reading and the Raycast/Hammerspoon integrations
@@ -35,15 +34,14 @@ Scope: macOS and Linux. Windows is out of scope for now.
 - [x] Name: `claude-aloud` (free on PyPI; note softcane's unrelated "Aloud" project for Claude Code)
 - [x] Rename package, module, CLI command and config/cache paths (`~/.config/claude-aloud`, `~/.cache/claude-aloud`)
 - [ ] Rename the local repo folder (still `claude-voice`)
-- [x] `README.md` with install, usage, engines and credits (Null-Phnix, Kyutai, Kokoro, edge-tts)
+- [x] `README.md` with install, usage, engines and credits (Null-Phnix, Kyutai, edge-tts)
 - [x] `readme`, project URLs and Alpha status in `pyproject.toml`
-- [ ] Initial commit, create the GitHub repo, add `origin`
+- [x] Initial commit, public repo at github.com/joncodeofficial/claude-aloud
 
 ## Phase 1: Spanish by default
 
 - [x] `_list_system_voices` filters `es` voices instead of `en` (Paulina, Mónica, Jorge)
-- [x] Spanish defaults: Kokoro `ef_dora`, system voice Paulina (macOS) / `es` (espeak); English Kokoro voices removed
-- [ ] Test Kokoro Spanish with real audio (`brew install espeak-ng`, `pip install -e ".[local]"`)
+- [x] Spanish defaults: Pocket `lola`, system voice Paulina (macOS) / `es` (espeak)
 - [ ] Test `setup` with `provider system` and the `Paulina` voice
 
 ## Phase 2: Architecture
@@ -57,18 +55,20 @@ Scope: macOS and Linux. Windows is out of scope for now.
 
 - [x] Pocket TTS (Kyutai) Spanish model, voice `lola` (~12x real time on an M-series CPU; weights CC-BY-4.0)
 - [x] Edge neural voices (Álvaro, Elvira, Jorge, Dalia, ...) with exact word timings
-- [ ] Pick the default engine after listening to both
+- [x] Default engine: Pocket (`lola`)
 - [x] Credit Kyutai (CC-BY-4.0) in the README
+- [ ] Daemon socket path too long on macOS (104-char limit for Unix sockets) when `$HOME` is very long: the daemon fails to bind and speech falls back to the hook process, so pause/stop don't work. Fall back to a short path (e.g. under `/tmp`, private to the user) when needed
 - [ ] Maybe Piper (`es_ES` voices: sharvard, davefx), only if it beats Pocket TTS somewhere
 - [ ] Exact word highlighting for local engines (Edge is exact; local timings are estimated), e.g. forced alignment
 
 ## Phase 4: Distribution
 
-- [x] Optional extras: `claude-aloud[pocket]`, `[kokoro]`, `[edge]`, `[all]`
+- [x] Pocket TTS in the base install; `[edge]` is the only extra
+- [ ] Make Pocket TTS optional again (`claude-aloud[pocket]`): the base download drops PyTorch and the model, defaults to the OS voice, and `setup` or `doctor` suggests installing Pocket
 - [ ] One-line install: `uv tool install claude-aloud`, then `claude-aloud setup`
 - [ ] Package as a Claude Code plugin (`plugin.json` + hooks) for `/plugin install`
 - [ ] Publish to PyPI
-- [ ] CI on GitHub Actions (tests + ruff)
+- [x] CI on GitHub Actions (tests + ruff, Python 3.11–3.14)
 
 ## Optional
 
@@ -81,7 +81,7 @@ Nice-to-haves, not tied to a phase.
 
 ### Voice
 
-- [ ] Compare local Spanish voices: Kokoro `ef_dora` / `em_alex`, macOS Paulina / Mónica, newer local TTS models
+- [ ] Compare local Spanish voices: Pocket `lola`, macOS Paulina / Mónica, newer local TTS models
 - [ ] Natural pacing in Spanish: commas, lists, numbers
 - [ ] Per-response language detection (Spanish or English)
 
