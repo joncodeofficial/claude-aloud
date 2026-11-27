@@ -94,3 +94,11 @@ def test_setup_replaces_an_old_play_command_but_not_someone_elses(tmp_path):
         f.write("another plugin's /play")
     cli.cmd_setup([])
     assert os.path.exists(claude.LEGACY_PLAY_PATH)
+
+
+def test_aloud_command_asks_for_a_terse_english_reply_and_hints_its_arguments():
+    cli.cmd_setup([])
+    with open(claude.ALOUD_COMMAND_PATH) as f:
+        command = f.read()
+    assert 'argument-hint: "[play|pause|finish' in command
+    assert "exactly as written, in English" in command

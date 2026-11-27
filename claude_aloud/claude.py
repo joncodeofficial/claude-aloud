@@ -16,6 +16,7 @@ SLASH_COMMANDS = ("aloud", "play")  # "play" only appears in older transcripts
 
 ALOUD_TEMPLATE = """---
 description: "Read-aloud: no argument toggles auto-read; play, pause, finish, on, off, status, provider [name], voice [name or language], speed <x>, highlight on|off|word|line, pronounce <term> <spoken>"
+argument-hint: "[play|pause|finish|on|off|status|provider|voice|speed|highlight|pronounce]"
 allowed-tools: "Bash({invoker} slash:*)"
 ---
 
@@ -23,9 +24,9 @@ allowed-tools: "Bash({invoker} slash:*)"
 
 !`{invoker} slash $ARGUMENTS`
 
-Relay the result above to the user in one short line. It already reflects the
-outcome. Do not run any other commands. If it shows an error, briefly say how
-to fix it.
+Reply with only the result above, exactly as written, in English. Add nothing
+else and run no commands. If it is an error, add one short English sentence on
+how to fix it.
 """
 
 # ── settings.json ──
