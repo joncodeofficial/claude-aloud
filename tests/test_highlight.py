@@ -27,7 +27,10 @@ def test_line_mode_lights_the_whole_line():
     assert t.render_line(WORDS, 4, 18, "line") == f"{t.HIGHLIGHT}cuatro cinco{t.RESET}"
 
 
-def test_highlight_command_validates_mode():
+def test_highlight_command_turns_it_on_off_and_picks_a_mode():
+    assert cli.cmd_highlight(["off"]) == "highlight → off"
+    assert config.reload()["highlight"] == "off"
+    assert cli.cmd_highlight(["on"]) == "highlight → on (word)"
     cli.cmd_highlight(["line"])
     assert config.reload()["highlight"] == "line"
     with pytest.raises(cli.UsageError):

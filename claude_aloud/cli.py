@@ -181,14 +181,15 @@ def cmd_speed(args) -> str:
 
 
 def cmd_highlight(args) -> str:
-    """How a direct terminal run highlights speech: word or line."""
+    """highlight on|off|word|line: how the text being read is highlighted, in
+    Claude Code (the highlight mod) and in a terminal run. `on` means word."""
     if not args:
-        return f"highlight: {config.load().get('highlight', 'word')} (word | line)"
-    mode = args[0].lower()
+        return f"highlight: {config.load().get('highlight', 'word')} (on | off | word | line)"
+    mode = {"on": "word"}.get(args[0].lower(), args[0].lower())
     if mode not in config.HIGHLIGHT_MODES:
-        raise UsageError("usage: claude-aloud highlight word|line")
+        raise UsageError("usage: claude-aloud highlight on|off|word|line")
     _set("highlight", mode)
-    return f"highlight → {mode}"
+    return "highlight → off" if mode == "off" else f"highlight → on ({mode})"
 
 
 def cmd_pronounce(args) -> str:
@@ -249,8 +250,9 @@ def cmd_on_prompt(args) -> str:
 def cmd_watch(args) -> str:
     """Stream what is being read as JSON lines, for the highlight mod.
 
-    One line per change: {"id", "index", "state", "count"}, plus "words"
-    when a reading starts or its word list grows. Runs until the pipe closes.
+    One line per change: {"id", "index", "state", "count", "mode"}, plus
+    "words" when a reading starts or its word list grows; "mode" is the
+    highlight setting. Runs until the pipe closes.
     """
     import json
     import time
@@ -260,6 +262,7 @@ def cmd_watch(args) -> str:
         while True:
             now = daemon.send({"op": "progress"}, timeout=1.0) if daemon.alive() else None
             now = now or {"id": None, "index": -1, "state": "idle", "count": 0}
+            now["mode"] = config.reload().get("highlight", "word")
             if now.get("id") is not None and (now["id"], now.get("count")) != last_words:
                 now = daemon.send({"op": "progress", "words": True}, timeout=1.0) or now
                 last_words = (now.get("id"), now.get("count"))
@@ -352,7 +355,8 @@ def _speak_from_cli(argv: list[str]) -> int:
     tty_path = terminal.resolve_tty()
     # Highlight only on a terminal this process owns. The Stop hook never
     # draws: it would write over Claude Code's own screen.
-    render = bool(args.text) and any(os.isatty(fd) for fd in (0, 1, 2))
+    render = bool(args.text) and any(os.isatty(fd) for fd in (0, 1, 2)) \
+        and config.load().get("highlight") != "off"
     if not args.no_daemon and daemon.speak_text(spoken, provider, args.voice, tty_path, render):
         return 0
     speak.install_signal_handlers()

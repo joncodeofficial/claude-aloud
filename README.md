@@ -22,6 +22,7 @@ and add `--index https://download.pytorch.org/whl/cpu` to skip the large CUDA bu
 | `/aloud pause` · `/aloud finish` | Pause, or end the reading |
 | `/aloud voice [name]` · `/aloud speed <x>` | Pick a voice, set the speed |
 | `/aloud voice <language>` | Switch language: es, en, fr, de, it, pt, nl |
+| `/aloud highlight on` · `off` · `line` | Highlight the word (or line) being read |
 | `/aloud status` | Show the settings |
 
 The same commands work in a terminal (`claude-aloud status`), and

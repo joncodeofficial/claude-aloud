@@ -5,7 +5,7 @@ import os
 from .engines import ENGINES
 
 CONFIG_PATH = os.path.expanduser("~/.config/claude-aloud/config.json")
-HIGHLIGHT_MODES = ("word", "line")
+HIGHLIGHT_MODES = ("word", "line", "off")
 # Languages every engine can speak (Pocket TTS ships a model for each).
 LANGUAGES = {"es": "Español", "en": "English", "fr": "Français", "de": "Deutsch",
              "it": "Italiano", "pt": "Português", "nl": "Nederlands"}
@@ -24,7 +24,7 @@ def default_config() -> dict:
         "language": DEFAULT_LANGUAGE,
         "voices": {},  # engine -> chosen voice; unset means the language's default
         "speed": 1.0,
-        "highlight": "word",  # terminal highlight while speaking: "word" or "line"
+        "highlight": "word",  # while speaking, in Claude Code (the mod) and the terminal: word, line or off
         # term -> spoken form, merged over the built-in pronunciation table.
         "pronunciations": {},
     }
