@@ -57,3 +57,10 @@ test('the hint under the prompt shows what /aloud takes next', async () => {
 })
 
 
+
+test('a reply with a code block is still recognized as the one being read', async () => {
+  const reply = 'Hice los dos commits:\n\n```\n5ba3b0b Plugin: autocomplete and hints; highlight by Markdown only\n5d948a6 Terse English replies and an argument hint\n```\n\nAntes de los commits actualicé el README y el roadmap.'
+  const reading = 'Hice los dos commits: Antes de los commits actualicé el README y el roadmap.'.split(' ')
+  expect(coverage(reply, reading)).toBeGreaterThan(0.9)
+  expect(highlight(reply, reading, 8)).toContain('**`actualicé`**')
+})

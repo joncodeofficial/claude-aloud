@@ -113,9 +113,11 @@ export function coverage(markdown: string, words: string[]): number {
   if (!keys.length || !tokens.length) return 0
   let matched = 0
   let at = 0
+  // No limit on the gap: a code block, which claude-aloud doesn't read, can
+  // put dozens of tokens between two words it does read.
   for (const key of keys) {
     const found = tokens.indexOf(key, at)
-    if (found >= 0 && found - at <= 6) {
+    if (found >= 0) {
       matched += 1
       at = found + 1
     }
