@@ -8,7 +8,7 @@ Claude finishes a response, claude-aloud reads it aloud.
 1. Install the CLI with [uv](https://docs.astral.sh/uv/):
 
    ```sh
-   uv tool install claude-aloud
+   uv tool install git+https://github.com/joncodeofficial/claude-aloud
    ```
 
 2. Add the Claude Code plugin. At the Claude Code prompt:
