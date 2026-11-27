@@ -1,7 +1,7 @@
 """Socket protocol tests for the claude-aloud daemon.
 
 These tests exercise the daemon's wire protocol without playing audio.
-The Kokoro pipeline is patched out so the daemon can boot in <1s even
+The engine is pinned to the OS voice so the daemon can boot in <1s even
 on CI without GPUs, sound devices, or 300MB of model weights.
 
 Run with:
@@ -67,7 +67,7 @@ class DaemonProtocolTests(unittest.TestCase):
         cls.sock_path = os.path.join(cls._tmp, "daemon.sock")
         cls.log_path = os.path.join(cls._tmp, "daemon.log")
 
-        # Stub kokoro and sounddevice before the daemon imports them, plus
+        # Stub sounddevice and pin the engine before the daemon starts, plus
         # override RUNTIME_DIR/SOCK_PATH so we don't fight with a real daemon.
         env = dict(os.environ)
         env["PYTHONPATH"] = f"{REPO_ROOT}{os.pathsep}{env.get('PYTHONPATH', '')}"
@@ -75,13 +75,7 @@ class DaemonProtocolTests(unittest.TestCase):
         # Bootstrap script: monkey-patch the heavy bits, then run cmd_daemon().
         bootstrap = (
             "import sys, types\n"
-            "fake_kokoro = types.ModuleType('kokoro')\n"
-            "class _KPipe:\n"
-            "    def __init__(self, *a, **kw): pass\n"
-            "    def __call__(self, *a, **kw): return []\n"
-            "fake_kokoro.KPipeline = _KPipe\n"
-            "sys.modules['kokoro'] = fake_kokoro\n"
-            "from claude_aloud import audio, daemon\n"
+            "from claude_aloud import audio, config, daemon\n"
             "class _Silent:\n"
             "    def __init__(self, *a, **kw): pass\n"
             "    def start(self): pass\n"
@@ -94,6 +88,8 @@ class DaemonProtocolTests(unittest.TestCase):
             f"daemon.SOCK_PATH = {cls.sock_path!r}\n"
             f"daemon.PID_PATH = {os.path.join(cls._tmp, 'daemon.pid')!r}\n"
             f"daemon.LOG_PATH = {cls.log_path!r}\n"
+            f"config.CONFIG_PATH = {os.path.join(cls._tmp, 'config.json')!r}\n"
+            "config.save(dict(config.default_config(), provider='system'))\n"
             "daemon.serve()\n"
         )
 

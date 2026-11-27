@@ -86,7 +86,7 @@ def test_pocket_yields_one_piece_per_sentence(monkeypatch):
 
 def test_pocket_missing_library_gives_install_hint(monkeypatch):
     monkeypatch.setitem(sys.modules, "pocket_tts", None)
-    with pytest.raises(ProviderError, match=r"claude-aloud\[pocket\]"):
+    with pytest.raises(ProviderError, match=r"uv tool install --reinstall claude-aloud "):
         PocketEngine().load("lola")
 
 

@@ -1,13 +1,11 @@
 """Pronunciation substitutions must preserve displayed-word timing."""
 
-from types import SimpleNamespace
 import unittest
-from unittest import mock
 
 import numpy as np
 
 from claude_aloud import text as cv
-from claude_aloud.engines.kokoro import SAMPLE_RATE, KokoroEngine
+from fakes import RATE, FakeEngine
 
 
 class PronunciationTests(unittest.TestCase):
@@ -33,23 +31,19 @@ class PronunciationTests(unittest.TestCase):
         self.assertEqual(cv.fix_pronunciation("API, GPU."), "A P I, G P U.")
 
 
-class KokoroTimingTests(unittest.TestCase):
+class SentenceTimingTests(unittest.TestCase):
     def synthesize(self, text, silent_sentence=None):
         spoken = []
 
-        def pipe(sentence, **kwargs):
+        def synth(sentence):
             spoken.append(sentence)
             if sentence == silent_sentence:
-                return
+                return np.zeros(0, dtype=np.float32)
             # One second per spoken word makes sentence offsets deterministic.
-            samples = np.zeros(len(sentence.split()) * SAMPLE_RATE, dtype=np.float32)
-            yield SimpleNamespace(audio=SimpleNamespace(numpy=lambda: samples))
+            return np.zeros(len(sentence.split()) * RATE, dtype=np.float32)
 
-        engine = KokoroEngine()
-        with mock.patch.object(engine, "pipe", return_value=pipe):
-            pieces = list(engine.pieces(text, "ef_dora", 1.0, {}))
         timings, offset = [], 0.0
-        for audio, rate, _, piece_timings in pieces:
+        for audio, rate, _, piece_timings in FakeEngine(synth).pieces(text, "fake", 1.0, {}):
             timings += [(offset + a, offset + b) for a, b in piece_timings]
             offset += len(audio) / rate
         self.assertEqual(len(timings), len(text.split()))

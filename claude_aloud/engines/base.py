@@ -17,7 +17,7 @@ class Engine:
     blurb = ""
     default_voice = ""
     module = ""   # import name of the optional package it needs
-    extra = ""    # pip extra that installs it: claude-aloud[<extra>]
+    extra = ""    # pip extra that installs it: claude-aloud[<extra>]; "" = core
 
     def voices(self) -> dict[str, str]:
         return {}
@@ -30,13 +30,15 @@ class Engine:
         if not self.module:
             return []
         ok = importlib.util.find_spec(self.module) is not None
-        return [(f"{self.name} engine installed", ok, f"pip install 'claude-aloud[{self.extra}]'")]
+        return [(f"{self.name} engine installed", ok, self.install_hint())]
+
+    def install_hint(self) -> str:
+        package = f"'claude-aloud[{self.extra}]'" if self.extra else "claude-aloud"
+        return f"uv tool install --reinstall {package}"
 
     def missing(self) -> ProviderError:
-        return ProviderError(
-            f"{self.name} is not installed. Run: pip install 'claude-aloud[{self.extra}]'  "
-            "— or switch engines: claude-aloud provider system"
-        )
+        return ProviderError(f"{self.name} is not installed. Run: {self.install_hint()}  "
+                             "— or switch engines: claude-aloud provider system")
 
     def synth_sentence(self, sentence: str, voice: str, speed: float):
         """Return (float32 audio, sample_rate) for one spoken sentence."""

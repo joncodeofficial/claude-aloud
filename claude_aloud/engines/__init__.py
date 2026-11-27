@@ -1,12 +1,11 @@
 """Engine registry: adding an engine means one module plus one line here."""
 from .base import Engine, ProviderError
 from .edge import EdgeEngine
-from .kokoro import KokoroEngine
 from .pocket import PocketEngine
 from .system import SystemEngine
 
 ENGINES: dict[str, Engine] = {e.name: e for e in (
-    PocketEngine(), KokoroEngine(), SystemEngine(), EdgeEngine())}
+    PocketEngine(), SystemEngine(), EdgeEngine())}
 
 ALIASES = {"say": "system", "os": "system", "kyutai": "pocket", "microsoft": "edge"}
 

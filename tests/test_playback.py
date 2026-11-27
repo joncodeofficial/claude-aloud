@@ -9,8 +9,8 @@ from unittest import mock
 import numpy as np
 
 from claude_aloud import audio, engines, speak
+from fakes import FakeEngine
 
-KOKORO = engines.ENGINES["kokoro"]
 
 
 class FakeStream:
@@ -103,20 +103,19 @@ class StreamingSpeakTests(unittest.TestCase):
     def speak(self, text, slow_sentence_s=0.0, stop_after=None):
         synthesized = []
 
-        def pipe(sentence, **kwargs):
+        def synth(sentence):
             if synthesized:
                 time.sleep(slow_sentence_s)
             synthesized.append(sentence)
-            samples = np.full(len(sentence.split()) * 2400, 0.5, dtype=np.float32)
-            yield SimpleNamespace(audio=SimpleNamespace(numpy=lambda: samples))
+            return np.full(len(sentence.split()) * 2400, 0.5, dtype=np.float32)
 
         if stop_after is not None:
             threading.Timer(stop_after, lambda: speak._player.stop()).start()
         with (
             mock.patch.object(audio, "sd", fake_sd()),
-            mock.patch.object(KOKORO, "pipe", return_value=pipe),
+            mock.patch.dict(engines.ENGINES, {"fake": FakeEngine(synth)}),
         ):
-            return speak.speak(text, provider="kokoro", render=False), synthesized
+            return speak.speak(text, provider="fake", render=False), synthesized
 
     def test_first_audio_does_not_wait_for_later_sentences(self):
         stats, _ = self.speak("One two. Three four. Five six.", slow_sentence_s=0.3)
@@ -137,9 +136,10 @@ class StreamingSpeakTests(unittest.TestCase):
         device.play = mock.Mock()
         with (
             mock.patch.object(audio, "sd", device),
-            mock.patch.object(KOKORO, "pipe", return_value=lambda s, **k: iter(())),
+            mock.patch.dict(engines.ENGINES, {"fake": FakeEngine(
+                lambda s: np.zeros(0, dtype=np.float32))}),
         ):
-            speak.speak("Hello.", provider="kokoro", render=False)
+            speak.speak("Hello.", provider="fake", render=False)
         device.play.assert_not_called()
 
 

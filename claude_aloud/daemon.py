@@ -1,6 +1,6 @@
 """A background process that keeps the TTS model loaded.
 
-Loading Kokoro or Pocket TTS takes seconds, and Claude Code starts a fresh
+Loading the Pocket TTS model takes seconds, and Claude Code starts a fresh
 process for every hook. The daemon loads the model once and serves requests
 over a Unix socket, so speech starts in well under a second and the hook
 returns in ~50 ms instead of blocking Claude Code.
@@ -147,7 +147,7 @@ def _speak(req: dict, conn: socket.socket) -> None:
     if not text.strip():
         _reply(conn, {"error": "empty"})
         return
-    provider = req.get("provider") or cfg.get("provider", "kokoro")
+    provider = req.get("provider") or config.provider(cfg)
     voice = req.get("voice") or config.current_voice(cfg, provider)
     kwargs = {"provider": provider, "voice": voice,
               "tty_path": req.get("tty_path") or "/dev/tty", "render": bool(req.get("render"))}
@@ -228,7 +228,7 @@ def serve() -> None:
         f.write(str(os.getpid()))
 
     cfg = config.load()
-    name = cfg.get("provider", "kokoro")
+    name = config.provider(cfg)
     t0 = time.monotonic()
     try:
         engines.get(name).warm(config.current_voice(cfg, name))

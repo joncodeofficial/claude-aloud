@@ -53,7 +53,7 @@ class RenderSwitchTests(unittest.TestCase):
             mock.patch.object(cv, "open_tty") as get_tty,
             mock.patch.object(cv, "on_keypress") as listener,
         ):
-            stats = speak.speak("Hello there.", provider="kokoro", render=False)
+            stats = speak.speak("Hello there.", provider="system", render=False)
         get_tty.assert_not_called()
         listener.assert_not_called()
         self.assertTrue(stats["finished"])

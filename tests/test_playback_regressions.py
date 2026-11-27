@@ -88,7 +88,7 @@ def test_midstream_failure_reports_cause_and_partial_result(audio, monkeypatch,
         raise error_type(failure)
 
     monkeypatch.setattr(speak, "_pieces", pieces)
-    result = speak.speak("First. Second.", provider="kokoro", render=False)
+    result = speak.speak("First. Second.", provider="system", render=False)
     stderr = capsys.readouterr().err
     assert result["finished"] is False
     assert result["audio_duration"] == 0.1

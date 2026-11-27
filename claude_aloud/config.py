@@ -6,6 +6,7 @@ from .engines import ENGINES
 
 CONFIG_PATH = os.path.expanduser("~/.config/claude-aloud/config.json")
 HIGHLIGHT_MODES = ("word", "line")
+DEFAULT_PROVIDER = "pocket"
 
 _cache: dict | None = None
 
@@ -13,7 +14,7 @@ _cache: dict | None = None
 def default_config() -> dict:
     return {
         "enabled": True,  # auto-read each response
-        "provider": "kokoro",
+        "provider": DEFAULT_PROVIDER,
         "voices": {name: engine.default_voice for name, engine in ENGINES.items()},
         "speed": 1.0,
         "highlight": "word",  # terminal highlight while speaking: "word" or "line"
@@ -54,6 +55,12 @@ def save(cfg: dict) -> None:
     with open(CONFIG_PATH, "w") as f:
         json.dump(cfg, f, indent=2)
     _cache = cfg
+
+
+def provider(cfg: dict) -> str:
+    """The configured engine, falling back to the default if it's gone."""
+    name = cfg.get("provider")
+    return name if name in ENGINES else DEFAULT_PROVIDER
 
 
 def current_voice(cfg: dict, provider: str) -> str:

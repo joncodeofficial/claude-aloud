@@ -1,12 +1,12 @@
 """Regression coverage for the combined voice contributions."""
 import threading
-from types import SimpleNamespace
 from unittest import mock
 
 import numpy as np
 import pytest
 
-from claude_aloud import audio, engines, speak
+from claude_aloud import audio, speak
+from fakes import FakeEngine
 from claude_aloud import text as cv
 
 
@@ -24,13 +24,11 @@ def test_pronunciation_inside_flag(text, extra, expected):
 def test_streaming_applies_custom_pronunciation():
     spoken = []
 
-    def pipe(sentence, **kwargs):
+    def synth(sentence):
         spoken.append(sentence)
-        yield SimpleNamespace(audio=SimpleNamespace(numpy=lambda: np.ones(100)))
+        return np.ones(100, dtype=np.float32)
 
-    kokoro = engines.ENGINES["kokoro"]
-    with mock.patch.object(kokoro, "pipe", return_value=pipe):
-        list(kokoro.pieces("pytest.", "ef_dora", 1.0, {"pytest": "pie test"}))
+    list(FakeEngine(synth).pieces("pytest.", "fake", 1.0, {"pytest": "pie test"}))
     assert spoken == ["pie test."]
 
 

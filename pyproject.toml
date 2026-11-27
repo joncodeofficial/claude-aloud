@@ -10,7 +10,7 @@ readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
 authors = [{name = "jonpena"}]
-keywords = ["claude-code", "tts", "voice", "spanish", "pocket-tts", "kokoro", "edge-tts", "local"]
+keywords = ["claude-code", "tts", "voice", "spanish", "pocket-tts", "edge-tts", "local"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Environment :: Console",
@@ -21,13 +21,11 @@ classifiers = [
 dependencies = [
     "sounddevice>=0.4",
     "numpy",
+    "pocket-tts>=4.0",
 ]
 
 [project.optional-dependencies]
-pocket = ["pocket-tts>=4.0"]
-kokoro = ["kokoro>=0.7"]
 edge = ["edge-tts>=7.0", "miniaudio>=1.60"]
-all = ["pocket-tts>=4.0", "kokoro>=0.7", "edge-tts>=7.0", "miniaudio>=1.60"]
 
 [project.urls]
 Homepage = "https://github.com/joncodeofficial/claude-aloud"

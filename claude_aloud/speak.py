@@ -59,7 +59,7 @@ def speak(text: str, provider: str | None = None, voice: str | None = None,
           tty_path: str = "/dev/tty", render: bool = True) -> dict:
     global _player
     cfg = config.load()
-    provider = provider or cfg.get("provider", "kokoro")
+    provider = provider or config.provider(cfg)
     voice = voice or config.current_voice(cfg, provider)
     speed = float(cfg.get("speed", 1.0))
     mode = cfg.get("highlight", "word")

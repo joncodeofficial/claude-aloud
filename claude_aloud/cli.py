@@ -43,7 +43,7 @@ def cmd_setup(args) -> str:
     except claude.SettingsError as e:
         raise UsageError(f"could not read Claude Code settings: {e}. Nothing was changed; "
                          "fix the JSON (or move the file aside) and re-run.")
-    provider = cfg.get("provider", "kokoro")
+    provider = config.provider(cfg)
     return (f"✓ claude-aloud {VERSION} installed\n"
             f"  hooks:    Stop (read aloud) + UserPromptSubmit (pause on new prompt)\n"
             f"  commands: {', '.join(written)}\n"
@@ -105,7 +105,7 @@ def cmd_pause(args) -> str:
 
 def cmd_status(args) -> str:
     cfg = config.load()
-    provider = cfg.get("provider", "kokoro")
+    provider = config.provider(cfg)
     pid = (daemon.send({"op": "status"}, timeout=1.0) or {}).get("pid") if daemon.alive() else None
     setup_hint = "not installed — run claude-aloud setup"
     return "\n".join([
@@ -124,7 +124,7 @@ def cmd_status(args) -> str:
 def cmd_provider(args) -> str:
     cfg = config.load()
     if not args:
-        current = cfg.get("provider", "kokoro")
+        current = config.provider(cfg)
         return "\n".join(f"{'▸' if name == current else ' '} {name:8s} {e.blurb}"
                          for name, e in engines.ENGINES.items())
     name = engines.resolve(args[0])
@@ -134,7 +134,7 @@ def cmd_provider(args) -> str:
 
 def cmd_voice(args) -> str:
     cfg = config.load()
-    provider = cfg.get("provider", "kokoro")
+    provider = config.provider(cfg)
     current = config.current_voice(cfg, provider)
     if not args:
         return "\n".join(f"{'▸' if vid.lower() == current.lower() else ' '} {vid:20s} {desc}"
@@ -186,7 +186,7 @@ def cmd_pronounce(args) -> str:
 
 def cmd_doctor(args) -> str:
     cfg = config.load()
-    provider = cfg.get("provider", "kokoro")
+    provider = config.provider(cfg)
     rows = [(f"python {sys.version.split()[0]}", sys.version_info >= (3, 11), ""),
             ("numpy + sounddevice", audio.np is not None and audio.sd is not None,
              "pip install sounddevice numpy")]
