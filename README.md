@@ -73,6 +73,17 @@ Edge read-aloud service. To keep everything on your machine: `claude-aloud provi
 In Claude Code, `/plugin uninstall aloud`; then `uv tool uninstall claude-aloud`. If you used
 `claude-aloud setup` instead of the plugin, run `claude-aloud uninstall` first.
 
+## Development
+
+```sh
+uv venv && uv pip install -e . pytest ruff
+.venv/bin/pytest -q && uvx ruff check .
+git config core.hooksPath .githooks   # lint commit messages
+```
+
+Commits follow [Conventional Commits](https://www.conventionalcommits.org) (`feat:`, `fix:`,
+`docs:`…). The `commit-msg` hook checks them with commitlint (needs Node), and so does CI.
+
 ## Credits
 
 Based on [claude-voice](https://github.com/Null-Phnix/claude-voice) by Null-Phnix.
