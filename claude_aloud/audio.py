@@ -33,8 +33,12 @@ def _chime(f0: float, f1: float, amp: float) -> None:
     freq = np.linspace(f0, f1, len(t))
     tone = np.sin(2 * np.pi * freq * t) * amp
     tone *= np.minimum(t / 0.02, 1.0) * np.minimum((0.08 - t) / 0.02, 1.0)
+    # Fire and forget: sd.wait() never returns if the output device changes
+    # mid-chime (headphones, a recorder grabbing the audio), and the daemon
+    # would hold the playback lock forever, so every later reading queued
+    # silently. Sleep the chime's length instead.
     sd.play(tone.astype(np.float32), samplerate=sr)
-    sd.wait()
+    time.sleep(len(tone) / sr)
 
 
 def play_chime_start() -> None:

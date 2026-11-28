@@ -234,3 +234,14 @@ class CacheAndProgressTests(unittest.TestCase):
         self.assertEqual(p["id"], 1)
         self.assertNotIn("words", speak.progress())
         self.assertEqual(speak.progress()["count"], 3)
+
+
+class ChimeTests(unittest.TestCase):
+    def test_chime_never_waits_on_the_audio_device(self):
+        device = fake_sd()
+        device.wait = mock.Mock(side_effect=AssertionError("sd.wait() can hang forever"))
+        device.play = mock.Mock()
+        with mock.patch.object(audio, "sd", device):
+            audio.play_chime_end()
+        device.play.assert_called_once()
+        device.wait.assert_not_called()
