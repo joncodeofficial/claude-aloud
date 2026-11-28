@@ -3,11 +3,7 @@
 **Hear Claude Code's answers.** When Claude finishes a response, claude-aloud reads it aloud
 and highlights the word being read, right inside the reply.
 
-<p align="center">
-  <a href="docs/demo.mp4"><img src="docs/demo.gif" width="800"
-    alt="Claude Code answering a question while claude-aloud reads it aloud, the current word highlighted"></a>
-</p>
-<p align="center"><a href="docs/demo.mp4"><b>▶ Watch the full demo with sound (1 min)</b></a></p>
+https://github.com/user-attachments/assets/89870dd6-2bec-4f7f-9869-4ae3082d9ec8
 
 - Free neural voices (Microsoft Edge), with a local fallback: no API keys
 - Seven languages: Spanish (default), English, French, German, Italian, Portuguese, Dutch
