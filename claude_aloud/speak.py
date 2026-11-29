@@ -75,8 +75,6 @@ def install_signal_handlers() -> None:
     """Ctrl+C in a direct `claude-aloud "text"` run: stop audio, fix the terminal."""
     def handle(sig, frame):
         stop()
-        if audio.sd is not None:
-            audio.sd.stop()
         terminal.restore()
         sys.exit(0)
 
@@ -148,17 +146,19 @@ def speak(text: str, provider: str | None = None, voice: str | None = None,
                 for chunk, rate, piece_words, piece_timings in pieces():
                     if player.stopped:
                         return
+                    first = state["ttfa"] is None and len(chunk) > 0
+                    if first and CHIME:
+                        player.append(audio.start_chime(rate), rate)
                     offset = player.duration
                     words.extend(piece_words)
                     timings.extend((offset + ws, offset + we) for ws, we in piece_timings)
                     if not len(chunk):
                         continue
-                    first = state["ttfa"] is None
-                    if first and CHIME:
-                        audio.play_chime_start()
                     player.append(chunk, rate)
                     if first:
                         state["ttfa"] = time.monotonic() - t0
+                if CHIME and state["ttfa"] is not None and not player.stopped:
+                    player.append(audio.end_chime(player.rate))
             except Exception as e:
                 state["error"] = e
                 player.stop()
@@ -195,8 +195,6 @@ def speak(text: str, provider: str | None = None, voice: str | None = None,
     error = state["error"]
     finished = player.drained.is_set() and not player.stopped and error is None
     terminal.restore()
-    if finished and CHIME and state["ttfa"] is not None:
-        audio.play_chime_end()
     if out is not None:
         if drew:
             terminal.clear_line(out)

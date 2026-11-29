@@ -1,4 +1,6 @@
 """Audio output: a Player that starts before synthesis finishes, plus chimes."""
+import os
+import sys
 import threading
 import time
 
@@ -16,6 +18,41 @@ except (ImportError, OSError):
 from .engines.base import ProviderError
 
 SAMPLE_RATE = 24000
+HANG_TIMEOUT = 20  # seconds a PortAudio call may take before it counts as hung
+
+# PortAudio isn't thread safe: one open, close or reset at a time.
+_device_lock = threading.Lock()
+
+
+def _die() -> None:
+    sys.stderr.write("claude-aloud: the audio device hung; exiting\n")
+    sys.stderr.flush()
+    os._exit(1)
+
+
+on_hang = _die  # the daemon replaces it, to remove its socket first
+
+
+def device_call(fn):
+    """Run a PortAudio call alone, and end the process if it never returns:
+    a call stuck in CoreAudio can't be interrupted from Python."""
+    with _device_lock:
+        watchdog = threading.Timer(HANG_TIMEOUT, on_hang)
+        watchdog.daemon = True
+        watchdog.start()
+        try:
+            return fn()
+        finally:
+            watchdog.cancel()
+
+
+def reset() -> None:
+    """Reinitialize PortAudio, to drop handles to a device that is gone."""
+    if sd is not None:
+        def restart():
+            sd._terminate()
+            sd._initialize()
+        device_call(restart)
 
 
 def require_audio() -> None:
@@ -25,28 +62,22 @@ def require_audio() -> None:
         )
 
 
-def _chime(f0: float, f1: float, amp: float) -> None:
-    if np is None or sd is None:
-        return
-    sr = 44100
-    t = np.linspace(0, 0.08, int(sr * 0.08), False)
+# Chimes are samples for the reading's own stream: a second stream for them
+# (sd.play) stops itself while the voice's stream opens, and both deadlock.
+def _chime(f0: float, f1: float, amp: float, rate: int):
+    t = np.linspace(0, 0.08, int(rate * 0.08), False)
     freq = np.linspace(f0, f1, len(t))
     tone = np.sin(2 * np.pi * freq * t) * amp
     tone *= np.minimum(t / 0.02, 1.0) * np.minimum((0.08 - t) / 0.02, 1.0)
-    # Fire and forget: sd.wait() never returns if the output device changes
-    # mid-chime (headphones, a recorder grabbing the audio), and the daemon
-    # would hold the playback lock forever, so every later reading queued
-    # silently. Sleep the chime's length instead.
-    sd.play(tone.astype(np.float32), samplerate=sr)
-    time.sleep(len(tone) / sr)
+    return tone.astype(np.float32)
 
 
-def play_chime_start() -> None:
-    _chime(600, 900, 0.15)
+def start_chime(rate: int):
+    return _chime(600, 900, 0.15, rate)
 
 
-def play_chime_end() -> None:
-    _chime(900, 600, 0.12)
+def end_chime(rate: int):
+    return _chime(900, 600, 0.12, rate)
 
 
 class Player:
@@ -128,20 +159,33 @@ class Player:
                 self.drained.set()
 
     def _ensure_stream(self) -> None:
+        if self._stream is not None or self.stopped:
+            return
+        stream = device_call(self._open_stream)
+        if stream is not None:
+            threading.Thread(target=self._close_when_done, args=(stream,), daemon=True).start()
+
+    def _open_stream(self):
+        """Open and start the output stream, or None if none is needed. The
+        player's lock is not held meanwhile, so pause and stop never block."""
         with self._lock:
             if self._stream is not None or self.stopped:
-                return
+                return None
             # Resume can arrive while the engine is still synthesizing.
             # The first nonempty chunk establishes its actual sample rate.
             if not len(self._buf):
                 if self._input_done:
                     self.drained.set()
-                return
-            stream = sd.OutputStream(samplerate=self.rate, channels=1, dtype="float32",
-                                     callback=self._callback)
-            self._stream = stream
-        stream.start()
-        threading.Thread(target=self._close_when_done, args=(stream,), daemon=True).start()
+                return None
+        stream = sd.OutputStream(samplerate=self.rate, channels=1, dtype="float32",
+                                 callback=self._callback)
+        try:
+            stream.start()
+        except Exception:
+            stream.close()
+            raise
+        self._stream = stream
+        return stream
 
     def _close_when_done(self, stream) -> None:
         # Paused streams stay open (emitting silence) so resume is instant.
@@ -153,11 +197,15 @@ class Player:
                         self._stream = None
                     stopped = self.stopped
                     break
-        try:
+
+        def close():
             if stopped:
                 stream.abort()
             else:
                 stream.stop()  # lets queued buffers play out
             stream.close()
+
+        try:
+            device_call(close)
         except Exception:
             pass

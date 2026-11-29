@@ -167,5 +167,44 @@ class DaemonProtocolTests(unittest.TestCase):
         self.assertEqual(resp, {"ok": True})
 
 
+class DaemonHangTests(unittest.TestCase):
+    """A daemon whose audio device never answers must end itself."""
+
+    def test_hung_audio_exits_and_removes_the_socket(self):
+        tmp = tempfile.mkdtemp(prefix="cv-hang-")
+        sock_path = os.path.join(tmp, "daemon.sock")
+        bootstrap = (
+            "import threading, types\n"
+            "import numpy as np\n"
+            "from claude_aloud import audio, config, daemon, speak\n"
+            "class _Stuck:\n"
+            "    def __init__(self, *a, **kw): threading.Event().wait()\n"
+            "audio.sd = types.SimpleNamespace(OutputStream=_Stuck)\n"
+            "audio.HANG_TIMEOUT = 0.5\n"
+            "speak._pieces = lambda *a: iter([(np.ones(2400), 24000, ['hi'], [(0, 0.1)])])\n"
+            f"daemon.RUNTIME_DIR = {tmp!r}\n"
+            f"daemon.SOCK_PATH = {sock_path!r}\n"
+            f"daemon.PID_PATH = {os.path.join(tmp, 'daemon.pid')!r}\n"
+            f"daemon.LOG_PATH = {os.path.join(tmp, 'daemon.log')!r}\n"
+            f"config.CONFIG_PATH = {os.path.join(tmp, 'config.json')!r}\n"
+            "config.save(dict(config.default_config(), provider='system'))\n"
+            "daemon.serve()\n"
+        )
+        env = dict(os.environ, PYTHONPATH=str(REPO_ROOT))
+        proc = subprocess.Popen([sys.executable, "-c", bootstrap], env=env, cwd=str(REPO_ROOT),
+                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL)
+        try:
+            self.assertTrue(_wait_for_socket(sock_path, timeout=15))
+            _send(sock_path, {"op": "speak", "text": "hi", "tty_path": "/dev/null"})
+            self.assertEqual(proc.wait(timeout=10), 1)
+            self.assertFalse(os.path.exists(sock_path))
+            self.assertIn("audio device hung", Path(tmp, "daemon.log").read_text())
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=2)
+
+
 if __name__ == "__main__":
     unittest.main()

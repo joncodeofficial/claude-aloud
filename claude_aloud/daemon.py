@@ -115,6 +115,24 @@ def speak_text(text: str, provider: str | None = None, voice: str | None = None,
 
 # ── server ──
 
+def _exit(code: int) -> None:
+    """Remove the socket and leave at once: a normal exit runs PortAudio's
+    shutdown, which never returns while the audio device is stuck."""
+    for path in (SOCK_PATH, PID_PATH):
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+    sys.stderr.flush()
+    os._exit(code)
+
+
+def _hung() -> None:
+    log(f"audio device hung for {audio.HANG_TIMEOUT}s — exiting; "
+        "the next request starts a new daemon")
+    _exit(1)
+
+
 def _shutdown(req: dict) -> dict:
     log("shutdown requested")
     threading.Timer(0.1, os.kill, (os.getpid(), signal.SIGTERM)).start()
@@ -182,9 +200,7 @@ def _speak(req: dict, conn: socket.socket) -> None:
             # PortAudio holds a stale handle. Reinitialize and retry once.
             log(f"playback error: {e} — reinitializing audio, retrying")
             try:
-                if audio.sd is not None:
-                    audio.sd._terminate()
-                    audio.sd._initialize()
+                audio.reset()
                 speak.speak(text, **kwargs)
             except Exception as e2:
                 log(f"retry failed: {e2}")
@@ -250,6 +266,7 @@ def serve() -> None:
     with open(PID_PATH, "w") as f:
         f.write(str(os.getpid()))
 
+    audio.on_hang = _hung
     cfg = config.load()
     name = config.provider(cfg)
     t0 = time.monotonic()
@@ -268,12 +285,7 @@ def serve() -> None:
     _idle_since = time.monotonic()
 
     def cleanup(*_args):
-        for path in (SOCK_PATH, PID_PATH):
-            try:
-                os.unlink(path)
-            except OSError:
-                pass
-        sys.exit(0)
+        _exit(0)
 
     signal.signal(signal.SIGTERM, cleanup)
     signal.signal(signal.SIGINT, cleanup)

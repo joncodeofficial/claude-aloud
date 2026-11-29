@@ -46,8 +46,7 @@ class FakeStream:
 
 
 def fake_sd():
-    return SimpleNamespace(OutputStream=FakeStream, play=lambda *a, **k: None,
-                           wait=lambda: None, stop=lambda: None)
+    return SimpleNamespace(OutputStream=FakeStream)
 
 
 class PlayerTests(unittest.TestCase):
@@ -132,15 +131,13 @@ class StreamingSpeakTests(unittest.TestCase):
 
     def test_no_chime_when_nothing_was_spoken(self):
         speak.CHIME = True  # restored by the autouse fixture
-        device = fake_sd()
-        device.play = mock.Mock()
         with (
-            mock.patch.object(audio, "sd", device),
+            mock.patch.object(audio, "sd", fake_sd()),
             mock.patch.dict(engines.ENGINES, {"fake": FakeEngine(
                 lambda s: np.zeros(0, dtype=np.float32))}),
         ):
             speak.speak("Hello.", provider="fake", render=False)
-        device.play.assert_not_called()
+        self.assertEqual(FakeStream.instances, [])
 
 
 if __name__ == "__main__":
@@ -237,11 +234,60 @@ class CacheAndProgressTests(unittest.TestCase):
 
 
 class ChimeTests(unittest.TestCase):
-    def test_chime_never_waits_on_the_audio_device(self):
-        device = fake_sd()
-        device.wait = mock.Mock(side_effect=AssertionError("sd.wait() can hang forever"))
-        device.play = mock.Mock()
-        with mock.patch.object(audio, "sd", device):
-            audio.play_chime_end()
-        device.play.assert_called_once()
-        device.wait.assert_not_called()
+    def test_chimes_play_through_the_reading_s_only_stream(self):
+        FakeStream.instances = []
+        speak.CHIME = True  # restored by the autouse fixture
+        voice = np.full(2400, 0.5, dtype=np.float32)
+        # No sd.play on this device: a second stream would fail the reading.
+        with (
+            mock.patch.object(audio, "sd", fake_sd()),
+            mock.patch.dict(engines.ENGINES, {"fake": FakeEngine(lambda s: voice)}),
+        ):
+            stats = speak.speak("Hola.", provider="fake", render=False)
+        self.assertTrue(stats["finished"])
+        self.assertEqual(len(FakeStream.instances), 1)
+        chimes = len(audio.start_chime(24000)) + len(audio.end_chime(24000))
+        self.assertAlmostEqual(stats["audio_duration"], (len(voice) + chimes) / 24000)
+
+
+class WatchdogTests(unittest.TestCase):
+    def setUp(self):
+        self.hung = threading.Event()
+        self.release = threading.Event()
+        self.addCleanup(self.release.set)
+        for name, value in (("on_hang", self.hung.set), ("HANG_TIMEOUT", 0.05)):
+            patcher = mock.patch.object(audio, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_a_call_that_never_returns_is_reported(self):
+        call = threading.Thread(target=audio.device_call, args=(self.release.wait,))
+        call.start()
+        self.assertTrue(self.hung.wait(2))
+        self.release.set()
+        call.join(2)
+
+    def test_a_call_that_returns_is_not(self):
+        self.assertEqual(audio.device_call(lambda: 7), 7)
+        self.assertFalse(self.hung.wait(0.15))
+
+    def test_pause_and_stop_do_not_block_while_the_stream_opens(self):
+        opening = threading.Event()
+        release = self.release
+
+        class SlowStream(FakeStream):
+            def start(self):
+                opening.set()
+                release.wait()
+
+        with mock.patch.object(audio, "sd", SimpleNamespace(OutputStream=SlowStream)):
+            player = audio.Player(24000)
+            append = threading.Thread(target=player.append, args=(np.ones(2400),))
+            append.start()
+            self.assertTrue(opening.wait(2))
+            controls = threading.Thread(target=lambda: (player.pause(), player.stop()))
+            controls.start()
+            controls.join(1)
+            self.assertFalse(controls.is_alive())
+            release.set()
+            append.join(2)
